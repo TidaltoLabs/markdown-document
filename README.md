@@ -1,5 +1,10 @@
 # @tidaltolabs/markdown-document
 
+[![CI](https://github.com/TidaltoLabs/markdown-document/actions/workflows/ci.yml/badge.svg)](https://github.com/TidaltoLabs/markdown-document/actions/workflows/ci.yml)
+[![Release](https://github.com/TidaltoLabs/markdown-document/actions/workflows/release.yml/badge.svg)](https://github.com/TidaltoLabs/markdown-document/actions/workflows/release.yml)
+[![npm version](https://img.shields.io/npm/v/%40tidaltolabs%2Fmarkdown-document)](https://www.npmjs.com/package/@tidaltolabs/markdown-document)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+
 TidaltoLabs 文档引擎共享核心库：提供宿主无关的导出配置契约（`ExportConfig v4`）、4 类语义文档结构建模、安全 Markdown HTML 渲染管线以及浏览器端同源分页运行时装配器。
 
 > 本仓库属于 [TidaltoLabs/markdown-kit](https://github.com/TidaltoLabs/markdown-kit) L2 层公用组件，供 `MorphDoc`（Web / Electron）与 `morphdoc-server`（无头服务）等宿主通过包管理锁文件消费。
