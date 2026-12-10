@@ -82,7 +82,7 @@ jobs:
       - name: Publish tarball via npm Trusted Publishing (OIDC)
         run: |
           npm --version
-          TGZ=$(ls release-tarballs/*.tgz | head -n 1)
+          TGZ=$(ls "$PWD"/release-tarballs/*.tgz | head -n 1)
           npm publish "$TGZ" --access public --provenance
 
   github-release:
