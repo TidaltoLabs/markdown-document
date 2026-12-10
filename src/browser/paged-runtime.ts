@@ -47,13 +47,16 @@ export interface HeadlessPagedRuntimeOptions {
   echartsCss?: string | undefined;
   diagramPolishCss?: string | undefined;
   outputSelector?: string | undefined;
+  /** 是否允许 Mermaid ELK 渲染异常时自动降级 Dagre（默认 true，可由 payload.runtimeOptions 覆盖） */
+  mermaidAutoFallback?: boolean | undefined;
   /** 阶段变更回调（用于异步任务上报真实渲染进度） */
   onStage?: ((stage: BrowserRenderStage) => void | Promise<void>) | undefined;
 }
 
 const markdownPagedBaseStyles =
   `${markdownPagingCss.replaceAll("[data-paging-document]", "#write")}\n` +
-  "#write .katex-display, #write .md-document-image-block { break-inside: avoid; }";
+  "#write .katex-display, #write .md-document-image-block { break-inside: avoid; }\n" +
+  "#write [data-semantic-region=\"cover\"] .doc-cover-title { break-after: auto !important; page-break-after: auto !important; }";
 
 function contentBlockErrors(
   diagnostics: readonly ContentBlockDiagnostic[],
@@ -159,14 +162,22 @@ function createDocumentEChartsContentBlock(): ContentBlockExtension {
 export class HeadlessPagedRuntime {
   private readonly registry: ContentBlockRegistry;
   private readonly outputSelector: string;
+  private activeMermaidAutoFallback: boolean;
 
   constructor(
     private readonly outputRoot: HTMLElement,
     private readonly options: HeadlessPagedRuntimeOptions = {}
   ) {
     this.outputSelector = options.outputSelector ?? "#paging-output";
+    this.activeMermaidAutoFallback = options.mermaidAutoFallback ?? true;
     this.registry = new ContentBlockRegistry();
-    this.registry.register(createMermaidContentBlock(createMermaidLoader({ autoFallback: true })));
+    this.registry.register(
+      createMermaidContentBlock(
+        createMermaidLoader(() => ({
+          autoFallback: this.activeMermaidAutoFallback
+        }))
+      )
+    );
     this.registry.register(createDocumentEChartsContentBlock());
     this.registry.register(createImageContentBlock());
   }
@@ -216,46 +227,86 @@ export class HeadlessPagedRuntime {
       target === "preview" ? enablePrintMediaForPreview(fullStyles) : fullStyles;
 
     const dimensions = getPageContentDimensions(payload.exportConfig);
-    await this.options.onStage?.("rendering_media");
+    this.activeMermaidAutoFallback =
+      payload.runtimeOptions?.mermaidAutoFallback ??
+      this.options.mermaidAutoFallback ??
+      true;
 
     const paging = new PagingRuntime(this.outputRoot, this.registry);
     const docTitle = payload.metadata.title?.trim() || "文档报告";
+    const hasMediaContent =
+      this.registry.hasBlocks(article) || article.querySelector("img") !== null;
 
-    await this.options.onStage?.("paginating");
-    const result = await paging.render(article, {
-      page: payload.exportConfig,
-      metadata: {
-        title: docTitle,
-        author: payload.metadata.author || payload.metadata.department || "",
-        language: payload.metadata.language || "zh-CN"
-      },
-      fileName: payload.fileName,
-      ...(cover ? { cover } : {}),
-      target,
-      documentSelector: "#write",
-      outputSelector: this.outputSelector,
-      baseStyles: markdownPagedBaseStyles,
-      styles: fullStyles,
-      measurementStyles,
-      blockConfiguration: {
-        mermaid: {
-          ...payload.exportConfig.mermaid,
-          output: "svg-image"
-        },
-        echarts: {
-          output: payload.exportConfig.echartsOutput ?? "svg",
-          theme: payload.exportConfig.echartsTheme ?? DEFAULT_ECHARTS_THEME,
-          autoPolish: Boolean(payload.runtimeOptions?.echartsAutoPolish),
-          targetWidthPx: Math.round(dimensions.width)
+    let paginatingEmitted = false;
+    const emitPaginatingOnce = async () => {
+      if (paginatingEmitted) return;
+      paginatingEmitted = true;
+      await this.options.onStage?.("paginating");
+    };
+
+    if (hasMediaContent) {
+      await this.options.onStage?.("rendering_media");
+    } else {
+      await emitPaginatingOnce();
+    }
+
+    // 通过监听 outputRoot 首次挂载 .pagedjs_pages，在媒体渲染真正进入 Paged.js 分页时才切到 paginating
+    let stageObserver: MutationObserver | undefined;
+    if (
+      hasMediaContent &&
+      this.options.onStage &&
+      typeof MutationObserver === "function"
+    ) {
+      stageObserver = new MutationObserver(() => {
+        if (!paginatingEmitted && this.outputRoot.childElementCount > 0) {
+          stageObserver?.disconnect();
+          void emitPaginatingOnce();
         }
-      },
-      ...(signal ? { signal } : {})
-    });
+      });
+      stageObserver.observe(this.outputRoot, { childList: true });
+    }
+
+    let result: Awaited<ReturnType<PagingRuntime["render"]>>;
+    try {
+      result = await paging.render(article, {
+        page: payload.exportConfig,
+        metadata: {
+          title: docTitle,
+          author: payload.metadata.author || payload.metadata.department || "",
+          language: payload.metadata.language || "zh-CN"
+        },
+        fileName: payload.fileName,
+        ...(cover ? { cover } : {}),
+        target,
+        documentSelector: "#write",
+        outputSelector: this.outputSelector,
+        baseStyles: markdownPagedBaseStyles,
+        styles: fullStyles,
+        measurementStyles,
+        blockConfiguration: {
+          mermaid: {
+            ...payload.exportConfig.mermaid,
+            output: "svg-image"
+          },
+          echarts: {
+            output: payload.exportConfig.echartsOutput ?? "svg",
+            theme: payload.exportConfig.echartsTheme ?? DEFAULT_ECHARTS_THEME,
+            autoPolish: Boolean(payload.runtimeOptions?.echartsAutoPolish),
+            targetWidthPx: Math.round(dimensions.width)
+          }
+        },
+        ...(signal ? { signal } : {})
+      });
+    } finally {
+      stageObserver?.disconnect();
+    }
 
     if (!result) {
       await paging.destroy().catch(() => undefined);
       throw new Error("分页运行时被中断或未产生分页结果");
     }
+
+    await emitPaginatingOnce();
 
     if (doc.fonts && typeof doc.fonts.ready?.then === "function") {
       await doc.fonts.ready;

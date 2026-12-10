@@ -66,17 +66,36 @@ export interface RenderMarkdownOptions {
   includeFallbackCover?: boolean | undefined;
 }
 
-export interface RenderedMarkdown
-  extends Omit<RenderedMarkdownDocument, "rendererVersion"> {
-  rendererVersion: typeof RENDERER_VERSION;
+export interface ParsedDocumentFrontMatter {
   markdownBody: string;
+  metadata: MarkdownDocumentMetadata;
   /** 若 Front Matter 声明了首选主题 ID，一并返回供调用方参考 */
   frontMatterTheme?: string | undefined;
+}
+
+export interface RenderedMarkdown
+  extends Omit<RenderedMarkdownDocument, "rendererVersion">,
+    ParsedDocumentFrontMatter {
+  rendererVersion: typeof RENDERER_VERSION;
 }
 
 interface MarkdownRenderEnvironment {
   warnings?: string[];
   imageSourceMap?: ReadonlyMap<string, string>;
+}
+
+function escapeRawHtml(value: string): string {
+  return value.replace(
+    /[&<>"']/gu,
+    (character) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[character] ?? character
+  );
 }
 
 const tableBreakMarkupPattern = /^(?:<br>|<br\/>|<br \/>)/iu;
@@ -122,7 +141,7 @@ function createMarkdownInstance(options: {
           ignoreIllegals: true
         }).value;
       }
-      return MarkdownIt().utils.escapeHtml(code);
+      return escapeRawHtml(code);
     }
   };
 
@@ -415,6 +434,29 @@ export function sanitizeRenderedHtml(html: string): string {
   return sanitizeHtml(html, safeHtmlOptions);
 }
 
+/**
+ * 仅解析 Front Matter 与首行标题并规范化元数据（不执行 markdown-it 全量渲染与 HTML 清洗）。
+ * 供无头服务先预读主题与标题信息，避免对同一篇文档重复执行完整渲染。
+ */
+export function parseDocumentFrontMatter(
+  source: string,
+  options?: { language?: string | undefined }
+): ParsedDocumentFrontMatter {
+  const parsed = parseFrontMatter(source);
+  const firstBodyHeading = extractFirstHeading(parsed.content);
+  const metadata = normalizeMetadata(
+    parsed.data,
+    options?.language ?? "zh-CN",
+    firstBodyHeading
+  );
+  const frontMatterTheme = readString(parsed.data.theme) || undefined;
+  return {
+    markdownBody: parsed.content,
+    metadata,
+    ...(frontMatterTheme ? { frontMatterTheme } : {})
+  };
+}
+
 /** 将 Markdown 原文渲染为安全 HTML、标准化元数据与语义文档模型 */
 export function renderMarkdown(
   source: string,
@@ -440,7 +482,8 @@ export function renderMarkdown(
   );
   const semanticDocument = createSemanticDocumentModel({
     metadata,
-    firstBodyHeading
+    firstBodyHeading,
+    includeFallbackCover: options.includeFallbackCover
   });
   const structure = renderDocumentStructure(semanticDocument);
   const fallbackCoverHtml =

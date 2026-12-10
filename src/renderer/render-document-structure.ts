@@ -262,7 +262,7 @@ export function buildFallbackCoverHtml(meta: MarkdownDocumentMetadata): string {
   const dateStr = meta.date?.trim();
 
   const lines: string[] = [
-    '<section data-semantic-region="cover" data-semantic-break-after="next-page" class="doc-cover doc-cover-project-report">'
+    '<section data-semantic-region="cover" data-semantic-break-after="next-page" data-paging-break-after="page" class="doc-cover doc-cover-project-report">'
   ];
   if (orgOrDept) {
     lines.push(`  <div class="doc-cover-project-name">${escapeHtml(orgOrDept)}</div>`);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MarkdownDocumentParseError,
   extractMarkdownImageSources,
+  parseDocumentFrontMatter,
   renderMarkdown,
   sanitizeRenderedHtml
 } from "../src/renderer/index.js";
@@ -100,9 +101,36 @@ theme: formal-feasibility
       { includeFallbackCover: true }
     );
     expect(doc.frontMatterTheme).toBe("formal-feasibility");
+    expect(doc.semanticDocument.profile).toBeUndefined();
+    expect(doc.semanticDocument.regions).toHaveLength(1);
+    expect(doc.semanticDocument.regions[0]).toMatchObject({
+      kind: "cover",
+      section: {
+        headerFooter: "none",
+        pageNumber: "hidden",
+        breakAfter: "next-page",
+        followingPageNumberStart: 1
+      }
+    });
     expect(doc.articleHtml).toContain('data-semantic-region="cover"');
     expect(doc.articleHtml).toContain("doc-cover-subtitle");
     expect(doc.articleHtml).toContain("编制：王五");
+
+    const parsedMeta = parseDocumentFrontMatter(
+      `---
+title: 轻量预解析标题
+theme: slate
+---
+# 标题一
+
+正文`
+    );
+    expect(parsedMeta.frontMatterTheme).toBe("slate");
+    expect(parsedMeta.metadata.title).toBe("轻量预解析标题");
+    expect(parsedMeta.markdownBody).toContain("正文");
+    expect(() => parseDocumentFrontMatter("---\ntitle: [broken\n---\n")).toThrow(
+      MarkdownDocumentParseError
+    );
 
     const emptyMeta = createSemanticDocumentModel({
       metadata: {

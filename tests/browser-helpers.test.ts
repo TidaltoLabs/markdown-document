@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   estimateTextUnits,
   extractNumericSeriesMax,
@@ -96,6 +96,57 @@ flowchart LR
     expect(resolveMermaidLayout("%% comment\nflowchart TD\nA-->B", "elk")).toBe("elk");
     expect(resolveMermaidLayout("sequenceDiagram\nA->>B: hi", "elk")).toBe("dagre");
     expect(resolveMermaidLayout("flowchart TD\nA-->B", "dagre")).toBe("dagre");
+  });
+
+  it("sequenceDiagram 切换 dagre 后立即恢复 baseConfig，并支持禁用 autoFallback", async () => {
+    vi.resetModules();
+    const initializedConfigs: Array<Record<string, unknown>> = [];
+    let failFlowchartOnce = true;
+
+    vi.doMock("@mermaid-js/layout-elk", () => ({
+      default: []
+    }));
+    vi.doMock("mermaid", () => ({
+      default: {
+        registerLayoutLoaders: vi.fn(),
+        initialize: vi.fn((cfg: Record<string, unknown>) => {
+          initializedConfigs.push({ ...cfg });
+        }),
+        render: vi.fn(async (_id: string, text: string) => {
+          if (text.startsWith("flowchart") && failFlowchartOnce) {
+            failFlowchartOnce = false;
+            throw new Error("ELK edge failure");
+          }
+          return { svg: "<svg></svg>" };
+        })
+      }
+    }));
+
+    const { createMermaidLoader } = await import("../src/browser/mermaid-adapter.js");
+    let allowFallback = true;
+    const loader = createMermaidLoader(() => ({ autoFallback: allowFallback }));
+    const lib = await loader();
+    lib.initialize({ startOnLoad: false, layout: "elk" });
+
+    // 1. sequenceDiagram 临时切 dagre，完成后必须恢复 layout: "elk"
+    await lib.render("m1", "sequenceDiagram\nA->>B: hi");
+    expect(initializedConfigs.at(-2)?.layout).toBe("dagre");
+    expect(initializedConfigs.at(-1)?.layout).toBe("elk");
+
+    // 2. 开启 autoFallback 时，ELK 异常降级 dagre 并恢复 elk
+    await lib.render("m2", "flowchart LR\nA-->B");
+    expect(initializedConfigs.at(-2)?.layout).toBe("dagre");
+    expect(initializedConfigs.at(-1)?.layout).toBe("elk");
+
+    // 3. 动态关闭 autoFallback 时，直接抛错不降级
+    failFlowchartOnce = true;
+    allowFallback = false;
+    const beforeLen = initializedConfigs.length;
+    await expect(lib.render("m3", "flowchart LR\nA-->B")).rejects.toThrow("ELK edge failure");
+    expect(initializedConfigs.length).toBe(beforeLen);
+
+    vi.doUnmock("mermaid");
+    vi.doUnmock("@mermaid-js/layout-elk");
   });
 
   it("正确转换 @media print 为 @media screen 供分页预览使用", () => {

@@ -125,6 +125,16 @@ const pageDecorationFontFamilySchema = z
     "页眉页码字体只能包含字体名称、引号和逗号"
   );
 
+const pageDecorationColorSchema = z
+  .string()
+  .trim()
+  .min(1, "页眉页码颜色不能为空")
+  .max(100, "页眉页码颜色长度超出限制")
+  .regex(
+    /^(?:[a-z]+|#[a-f0-9]{3,4}|#[a-f0-9]{6}|#[a-f0-9]{8}|(?:rgba?|hsla?)\([\d.,% /+-]+\))$/iu,
+    "页眉页码颜色必须是有效的 CSS 颜色值"
+  );
+
 export const headerSchema = z.object({
   enabled: z.boolean(),
   height: lengthSchema,
@@ -134,7 +144,7 @@ export const headerSchema = z.object({
   fontFamily: pageDecorationFontFamilySchema.default(
     '"Noto Sans CJK SC", "Segoe UI", "Microsoft YaHei", sans-serif'
   ),
-  color: z.string(),
+  color: pageDecorationColorSchema,
   left: headerSlotSchema,
   center: headerSlotSchema,
   right: headerSlotSchema
@@ -164,7 +174,7 @@ export const footerSchema = z.object({
   fontFamily: pageDecorationFontFamilySchema.default(
     '"Noto Sans CJK SC", "Segoe UI", "Microsoft YaHei", sans-serif'
   ),
-  color: z.string(),
+  color: pageDecorationColorSchema,
   alignment: footerAlignmentSchema,
   format: pageNumberFormatSchema,
   template: z.string().max(500).optional(),
@@ -447,6 +457,21 @@ function mergeDefined<T extends Record<string, unknown>>(
   return result;
 }
 
+function hasDefinedFields(record?: Record<string, unknown>): boolean {
+  if (!record) {
+    return false;
+  }
+  return Object.values(record).some((value) => {
+    if (value === undefined) {
+      return false;
+    }
+    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+      return hasDefinedFields(value as Record<string, unknown>);
+    }
+    return true;
+  });
+}
+
 /**
  * 将完整或局部 `exportConfig`、平铺快捷参数与主题版式默认值统一合并并校验为合法 `ExportConfig v4`。
  */
@@ -465,74 +490,94 @@ export function normalizeExportConfig(
     input.fallbackThemeId ??
     defaultExportConfig.themeId;
 
-  const hasCustomMargins = Boolean(
-    shorthand?.margins && Object.keys(shorthand.margins).length > 0
-  );
-  const requestedMarginMode: MarginMode = hasCustomMargins
+  const hasCustomShorthandMargins = hasDefinedFields(shorthand?.margins);
+  const hasPartialMargins = hasDefinedFields(partial?.paper?.margins);
+  const requestedMarginMode: MarginMode = hasCustomShorthandMargins
     ? "custom"
     : (partial?.paper?.marginMode ??
-        (partial?.paper?.margins ? "custom" : defaultExportConfig.paper.marginMode));
+        (hasPartialMargins ? "custom" : defaultExportConfig.paper.marginMode));
 
-  const baseMargins: PageMargins =
+  // 当显式或默认处于 theme 模式时，以主题默认边距为准，禁止被完整导出配置中的兜底边距覆盖
+  const mergedMargins =
     requestedMarginMode === "theme"
-      ? (themeDefaults?.margins ?? defaultExportConfig.paper.margins)
-      : defaultExportConfig.paper.margins;
+      ? { ...(themeDefaults?.margins ?? defaultExportConfig.paper.margins) }
+      : mergeDefined(
+          mergeDefined(defaultExportConfig.paper.margins, partial?.paper?.margins),
+          shorthand?.margins
+        );
 
-  const mergedMargins = mergeDefined(
-    mergeDefined(baseMargins, partial?.paper?.margins),
-    shorthand?.margins
-  );
+  const hasShorthandDecorations =
+    shorthand?.headerText !== undefined || shorthand?.footerText !== undefined;
+  const hasPartialDecorations =
+    hasDefinedFields(partial?.header) || hasDefinedFields(partial?.footer);
+  const pageDecorationsMode: PageDecorationsMode = hasShorthandDecorations
+    ? "custom"
+    : (partial?.pageDecorationsMode ??
+        (hasPartialDecorations ? "custom" : defaultExportConfig.pageDecorationsMode));
 
-  const pageDecorationsMode: PageDecorationsMode =
-    shorthand?.headerText !== undefined || shorthand?.footerText !== undefined
-      ? "custom"
-      : (partial?.pageDecorationsMode ?? defaultExportConfig.pageDecorationsMode);
+  const themeHeader = themeDefaults?.header ?? defaultExportConfig.header;
+  const themeFooter = themeDefaults?.footer ?? defaultExportConfig.footer;
 
-  const baseHeader: HeaderConfig =
-    pageDecorationsMode === "theme" && themeDefaults?.header
-      ? themeDefaults.header
-      : defaultExportConfig.header;
+  const mergedHeader: HeaderConfig =
+    pageDecorationsMode === "theme"
+      ? {
+          ...themeHeader,
+          left: { ...themeHeader.left },
+          center: { ...themeHeader.center },
+          right: { ...themeHeader.right }
+        }
+      : (() => {
+          const baseHeader = defaultExportConfig.header;
+          const headerWithPartials = mergeDefined(baseHeader, {
+            enabled: partial?.header?.enabled,
+            height: partial?.header?.height,
+            showOnFirstPage: partial?.header?.showOnFirstPage,
+            showDivider: partial?.header?.showDivider,
+            fontSize: partial?.header?.fontSize,
+            fontFamily: partial?.header?.fontFamily,
+            color: partial?.header?.color
+          });
+          const centerSlotBase = mergeDefined(
+            baseHeader.center,
+            partial?.header?.center
+          );
+          return {
+            ...headerWithPartials,
+            left: mergeDefined(baseHeader.left, partial?.header?.left),
+            center:
+              shorthand?.headerText !== undefined
+                ? {
+                    enabled: shorthand.headerText.length > 0,
+                    content: shorthand.headerText
+                  }
+                : centerSlotBase,
+            right: mergeDefined(baseHeader.right, partial?.header?.right),
+            ...(shorthand?.headerText !== undefined
+              ? { enabled: shorthand.headerText.length > 0 }
+              : {})
+          };
+        })();
 
-  const baseFooter: FooterConfig =
-    pageDecorationsMode === "theme" && themeDefaults?.footer
-      ? themeDefaults.footer
-      : defaultExportConfig.footer;
-
-  const headerWithPartials = mergeDefined(baseHeader, {
-    enabled: partial?.header?.enabled,
-    height: partial?.header?.height,
-    showOnFirstPage: partial?.header?.showOnFirstPage,
-    showDivider: partial?.header?.showDivider,
-    fontSize: partial?.header?.fontSize,
-    fontFamily: partial?.header?.fontFamily,
-    color: partial?.header?.color
-  });
-  const centerSlotBase = mergeDefined(baseHeader.center, partial?.header?.center);
-  const mergedHeader: HeaderConfig = {
-    ...headerWithPartials,
-    left: mergeDefined(baseHeader.left, partial?.header?.left),
-    center:
-      shorthand?.headerText !== undefined
-        ? { enabled: shorthand.headerText.length > 0, content: shorthand.headerText }
-        : centerSlotBase,
-    right: mergeDefined(baseHeader.right, partial?.header?.right),
-    ...(shorthand?.headerText !== undefined
-      ? { enabled: shorthand.headerText.length > 0 }
-      : {})
-  };
-
-  const footerWithPartials = mergeDefined(baseFooter, partial?.footer);
   const mergedFooter: FooterConfig =
-    shorthand?.footerText !== undefined
-      ? shorthand.footerText.length > 0
-        ? {
-            ...footerWithPartials,
-            enabled: true,
-            format: "custom",
-            template: shorthand.footerText
+    pageDecorationsMode === "theme"
+      ? { ...themeFooter }
+      : (() => {
+          const footerWithPartials = mergeDefined(
+            defaultExportConfig.footer,
+            partial?.footer
+          );
+          if (shorthand?.footerText === undefined) {
+            return footerWithPartials;
           }
-        : { ...footerWithPartials, enabled: false }
-      : footerWithPartials;
+          return shorthand.footerText.length > 0
+            ? {
+                ...footerWithPartials,
+                enabled: true,
+                format: "custom",
+                template: shorthand.footerText
+              }
+            : { ...footerWithPartials, enabled: false };
+        })();
 
   const candidate = {
     version: partial?.version ?? EXPORT_CONFIG_VERSION,

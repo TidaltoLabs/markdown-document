@@ -155,6 +155,63 @@ describe("normalizeExportConfig 归一化", () => {
     expect(partialMargins.paper.marginMode).toBe("custom");
     expect(partialMargins.paper.margins.top).toBe("25mm");
 
+    // P0-4：当 MorphDoc 等调用方传入完整兜底配置且保留 theme 模式时，不得覆写主题默认值
+    const govThemeDefaults = {
+      margins: { top: "37mm", right: "26mm", bottom: "35mm", left: "28mm" },
+      header: {
+        ...defaultExportConfig.header,
+        enabled: true,
+        center: { enabled: true, content: "公文页眉" }
+      },
+      footer: {
+        ...defaultExportConfig.footer,
+        format: "official-page" as const
+      }
+    };
+    const preservedTheme = normalizeExportConfig({
+      themeDefaults: govThemeDefaults,
+      exportConfig: {
+        ...defaultExportConfig,
+        paper: {
+          ...defaultExportConfig.paper,
+          marginMode: "theme",
+          margins: { top: "16mm", right: "16mm", bottom: "16mm", left: "16mm" }
+        },
+        pageDecorationsMode: "theme"
+      }
+    });
+    expect(preservedTheme.paper.marginMode).toBe("theme");
+    expect(preservedTheme.paper.margins).toEqual(govThemeDefaults.margins);
+    expect(preservedTheme.pageDecorationsMode).toBe("theme");
+    expect(preservedTheme.header.center.content).toBe("公文页眉");
+    expect(preservedTheme.footer.format).toBe("official-page");
+
+    // P1-6：页眉页脚 CSS 颜色在配置入口即被拦截
+    expect(() =>
+      normalizeExportConfig({
+        exportConfig: {
+          pageDecorationsMode: "custom",
+          header: { color: "red; position: fixed" }
+        }
+      })
+    ).toThrow();
+    expect(() =>
+      normalizeExportConfig({
+        exportConfig: {
+          pageDecorationsMode: "custom",
+          footer: { color: "#12345" }
+        }
+      })
+    ).toThrow();
+    const validRgba = normalizeExportConfig({
+      exportConfig: {
+        pageDecorationsMode: "custom",
+        header: { color: "rgba(0, 0, 0, 0.55)" },
+        footer: { color: "#fff" }
+      }
+    });
+    expect(validRgba.header.color).toBe("rgba(0, 0, 0, 0.55)");
+
     const manifest = themeManifestSchema.parse({
       manifestVersion: 1,
       id: "formal-feasibility",

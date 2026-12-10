@@ -50,10 +50,10 @@
     "check": "pnpm run build && pnpm run typecheck && pnpm run test:coverage"
   },
   "dependencies": {
-    "@mdit/plugin-anchor": "^1.1.1",
-    "@mdit/plugin-footnote": "^1.0.1",
-    "@mdit/plugin-katex": "^1.0.1",
-    "@mdit/plugin-tasklist": "^1.0.1",
+    "@mdit/plugin-anchor": "~1.1.1",
+    "@mdit/plugin-footnote": "~1.0.1",
+    "@mdit/plugin-katex": "~1.0.1",
+    "@mdit/plugin-tasklist": "~1.0.1",
     "@tidaltolabs/markdown-block-styler": "0.1.0",
     "@tidaltolabs/markdown-echarts": "0.5.3",
     "@tidaltolabs/markdown-paging": "0.2.2",

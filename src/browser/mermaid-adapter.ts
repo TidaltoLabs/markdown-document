@@ -45,9 +45,12 @@ export interface MermaidFallbackLoaderOptions {
  * 构造支持安全清洗与可选 ELK -> Dagre 自动降级的 Mermaid 引擎代理。
  */
 export function createMermaidLoader(
-  options: MermaidFallbackLoaderOptions = {}
+  options:
+    | MermaidFallbackLoaderOptions
+    | (() => MermaidFallbackLoaderOptions) = {}
 ): () => Promise<MermaidPagingLib> {
-  const autoFallback = options.autoFallback ?? true;
+  const resolveOptions =
+    typeof options === "function" ? options : () => options;
   let cachedPromise: Promise<MermaidPagingLib> | null = null;
 
   return () => {
@@ -69,24 +72,29 @@ export function createMermaidLoader(
           },
           async render(id, text, svgContainingElement) {
             const safeText = sanitizeMermaidSource(text);
+            const autoFallback = resolveOptions().autoFallback ?? true;
             const configuredLayout =
               baseConfig.layout === "elk" ? "elk" : "dagre";
             const primaryLayout = resolveMermaidLayout(safeText, configuredLayout);
+            let layoutOverridden = false;
             if (primaryLayout !== configuredLayout) {
+              layoutOverridden = true;
               mermaid.initialize({ ...baseConfig, layout: primaryLayout });
             }
             try {
               return await mermaid.render(id, safeText, svgContainingElement);
             } catch (error) {
               if (autoFallback && primaryLayout === "elk") {
+                layoutOverridden = true;
                 mermaid.initialize({ ...baseConfig, layout: "dagre" });
-                try {
-                  return await mermaid.render(id, safeText, svgContainingElement);
-                } finally {
-                  mermaid.initialize(baseConfig);
-                }
+                return await mermaid.render(id, safeText, svgContainingElement);
               }
               throw error;
+            } finally {
+              // 无论临时降级是否成功，都恢复 baseConfig，避免影响后续图表布局
+              if (layoutOverridden) {
+                mermaid.initialize(baseConfig);
+              }
             }
           }
         };

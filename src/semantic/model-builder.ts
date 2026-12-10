@@ -18,6 +18,8 @@ import {
 export interface CreateSemanticDocumentModelOptions {
   metadata: MarkdownDocumentMetadata;
   firstBodyHeading?: string | undefined;
+  /** 当未声明 document 画像且存在标题时，是否为通用封面生成结构化封面区域 */
+  includeFallbackCover?: boolean | undefined;
 }
 
 function normalizeTitle(value: string | undefined): string {
@@ -214,12 +216,40 @@ function tenderRegions(
   return coverRegion ? [coverRegion] : [];
 }
 
-function createRegions(
+function fallbackCoverRegions(
   metadata: MarkdownDocumentMetadata
+): SemanticDocumentRegion[] {
+  const title = metadata.title?.trim();
+  if (!title) {
+    return [];
+  }
+  const cover = group("project-report-cover", [
+    text(
+      "project-report-project-name",
+      metadata.department?.trim() || metadata.author?.trim() || undefined
+    ),
+    text("project-report-title", title),
+    text("project-report-version", metadata.version),
+    text(
+      "project-report-prepared-by",
+      metadata.author?.trim() && metadata.department?.trim()
+        ? metadata.author.trim()
+        : undefined,
+      "编制："
+    ),
+    text("project-report-date", metadata.date)
+  ]);
+  const coverRegion = region("cover", [cover], true);
+  return coverRegion ? [coverRegion] : [];
+}
+
+function createRegions(
+  metadata: MarkdownDocumentMetadata,
+  includeFallbackCover = false
 ): SemanticDocumentRegion[] {
   const document = metadata.document;
   if (!document) {
-    return [];
+    return includeFallbackCover ? fallbackCoverRegions(metadata) : [];
   }
   switch (document.profile) {
     case "official":
@@ -271,6 +301,6 @@ export function createSemanticDocumentModel(
           ? "suppress"
           : "keep"
     },
-    regions: createRegions(metadata)
+    regions: createRegions(metadata, Boolean(options.includeFallbackCover))
   });
 }
