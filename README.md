@@ -16,7 +16,7 @@ TidaltoLabs 文档引擎共享核心库：提供宿主无关的导出配置契�
 | `@tidaltolabs/markdown-document/config` | `ExportConfig v4` 校验、纸张/边距换算、快捷参数归一化、4 类 `DocumentProfile`、安全链接分类、`ThemeManifest` 与 `PagedDocumentPayload` | Node / 浏览器 |
 | `@tidaltolabs/markdown-document/semantic` | 基于文档元数据的 `SemanticDocumentModel`（公文 / 简报 / 项目报告 / 标书）构建 | Node / 浏览器 |
 | `@tidaltolabs/markdown-document/renderer` | `gray-matter` + `markdown-it`（KaTeX / highlight.js / 脚注 / 任务列表 / Alerts / ECharts / Mermaid / 可选 block-styler）+ `sanitize-html` 安全边界 | Node / 浏览器 |
-| `@tidaltolabs/markdown-document/browser` | 基于 `@tidaltolabs/paging-engine` 的 `HeadlessPagedRuntime`、ECharts 自适应润色、Mermaid ELK/Dagre 回退与独立预览 HTML 打包 | 浏览器 |
+| `@tidaltolabs/markdown-document/browser` | 基于 `@tidaltolabs/paging-engine` 的 `HeadlessPagedRuntime`（无头）、`DocumentPreviewRuntime` / `PagedDocumentRuntime`（连续增量 + 精确分页双模式）、ECharts 自适应润色、Mermaid ELK/Dagre 回退与独立预览 HTML 打包 | 浏览器 |
 
 ## 快速开始
 

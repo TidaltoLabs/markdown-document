@@ -1,6 +1,6 @@
 {
   "name": "@tidaltolabs/markdown-document",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "面向结构化 Markdown 文档的配置校验、语义结构建模、安全 HTML 渲染与同源分页运行底座",
   "license": "Apache-2.0",
   "type": "module",
@@ -90,6 +90,7 @@
     "@types/sanitize-html": "^2.16.0",
     "@vitest/coverage-v8": "^4.1.9",
     "echarts": "6.1.0",
+    "happy-dom": "20.11.1",
     "mermaid": "11.16.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.9"

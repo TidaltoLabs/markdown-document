@@ -9,7 +9,6 @@ export default defineConfig({
       exclude: [
         "src/index.ts",
         "src/*/index.ts",
-        "src/browser/paged-runtime.ts",
         "src/browser/mermaid-adapter.ts"
       ],
       reporter: ["text", "json-summary"],

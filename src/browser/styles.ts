@@ -204,3 +204,38 @@ export const DIAGRAM_PRINT_POLISH_CSS = `
   margin: 0 auto !important;
 }
 `.trim();
+
+/** 连续滚动预览模式下的容器几何与离屏渲染舞台样式 */
+export const continuousDocumentGeometryCss = `
+html,
+body,
+#preview-root {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  background: transparent !important;
+}
+
+#preview-root {
+  padding: 34px 0;
+}
+
+#write {
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 16mm !important;
+  background: #fff;
+  box-shadow: 0 3px 16px rgb(34 43 38 / 16%);
+}
+
+#write[data-continuous-render-stage="true"] {
+  position: fixed !important;
+  inset: 0 auto auto 0 !important;
+  z-index: -1 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+`;

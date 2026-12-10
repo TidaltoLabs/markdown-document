@@ -3,4 +3,7 @@ export * from "./echarts-polish.js";
 export * from "./mermaid-adapter.js";
 export * from "./pdf-links.js";
 export * from "./preview-html.js";
+export * from "./continuous-preview.js";
+export * from "./shared-runtime.js";
 export * from "./paged-runtime.js";
+export * from "./preview-runtime.js";

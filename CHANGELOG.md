@@ -2,6 +2,17 @@
 
 本文件记录 `@tidaltolabs/markdown-document` 所有用户可感知的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.2.0] - 2026-12-11
+
+### 新增
+
+- 内化双模式浏览器预览运行时 `DocumentPreviewRuntime`（并导出兼容别名 `PagedDocumentRuntime`），提供精确分页 `render()` 与基于公共 DOM 前缀签名 diff 及离屏 stage 的增量连续预览 `renderContinuous()`。
+- 在 `./browser` 子路径导出 `continuousDocumentGeometryCss`、`findCommonPrefixLength`、`createNodeSignature`、`mountContinuousRenderStage`、`createDocumentContentBlockRegistry`、`toPagedRuntimeResult` 以及 `@tidaltolabs/paging-engine` 的文本拆分保护工具 `protectFittableInlineCodeParagraphs`、`removeInheritedPagedSplitJustification`。
+
+### 变更
+
+- 抽取 `src/browser/shared-runtime.ts` 公共基元，使无头一次性运行时 `HeadlessPagedRuntime` 与交互式双模式运行时 `DocumentPreviewRuntime` 共用同一份 `ContentBlockRegistry` 与结果映射实现。
+
 ## [0.1.1] - 2026-12-10
 
 ### 变更

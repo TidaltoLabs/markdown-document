@@ -44,7 +44,14 @@ try {
         sanitizeRenderedHtml
       } from "@tidaltolabs/markdown-document/renderer";
       import {
+        DocumentPreviewRuntime,
         HeadlessPagedRuntime,
+        PagedDocumentRuntime,
+        continuousDocumentGeometryCss,
+        createDocumentContentBlockRegistry,
+        findCommonPrefixLength,
+        protectFittableInlineCodeParagraphs,
+        removeInheritedPagedSplitJustification,
         sanitizeMermaidSource
       } from "@tidaltolabs/markdown-document/browser";
 
@@ -68,6 +75,13 @@ try {
       assert.equal(model.schemaVersion, 1);
 
       assert.equal(typeof HeadlessPagedRuntime, "function");
+      assert.equal(typeof DocumentPreviewRuntime, "function");
+      assert.equal(PagedDocumentRuntime, DocumentPreviewRuntime);
+      assert.equal(typeof findCommonPrefixLength, "function");
+      assert.equal(typeof createDocumentContentBlockRegistry, "function");
+      assert.equal(typeof protectFittableInlineCodeParagraphs, "function");
+      assert.equal(typeof removeInheritedPagedSplitJustification, "function");
+      assert.ok(continuousDocumentGeometryCss.includes("data-continuous-render-stage"));
       assert.ok(!sanitizeMermaidSource('%%{init:{}}%%\\nflowchart LR').includes("%%{"));
     `
   });

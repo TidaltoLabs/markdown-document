@@ -1,32 +1,28 @@
 /**
  * 无头浏览器端分页运行时装配器：
- * 整合 `@tidaltolabs/paging-engine`、内容块扩展（Mermaid / ECharts / Image）、
- * 样式合成与独立预览 HTML 生成，为无头服务与桌面宿主提供一致的分页引擎。
+ * 复用 `shared-runtime` 共享内容块与结果映射，为无头 PDF/独立分页 HTML 服务提供零状态一次性渲染入口。
  */
-import { echartsDomContract, listThemes } from "@tidaltolabs/markdown-echarts";
-import { freezeEChartsSvg, renderEChartsBlock } from "@tidaltolabs/markdown-echarts/browser";
-import { createImageContentBlock, markdownPagingCss } from "@tidaltolabs/markdown-paging";
-import { createEChartsContentBlock } from "@tidaltolabs/markdown-paging-echarts";
-import { createMermaidContentBlock } from "@tidaltolabs/markdown-paging-mermaid";
 import {
   ContentBlockRegistry,
   PagedDocumentRuntime as PagingRuntime,
-  getPageContentDimensions,
-  type ContentBlockDiagnostic,
-  type ContentBlockExtension
+  getPageContentDimensions
 } from "@tidaltolabs/paging-engine";
 import {
   DEFAULT_ECHARTS_THEME,
   type PagedDocumentPayload,
   type PagedDocumentRenderResult
 } from "../config/index.js";
-import { polishEChartsSpecJson } from "./echarts-polish.js";
-import { createMermaidLoader } from "./mermaid-adapter.js";
 import { preparePdfDocumentLinks } from "./pdf-links.js";
 import {
   collectStandalonePreviewHtml,
   sanitizePreviewImages
 } from "./preview-html.js";
+import {
+  createDocumentContentBlockRegistry,
+  markdownPagedBaseStyles,
+  parseArticleFromHtml,
+  toPagedRuntimeResult
+} from "./shared-runtime.js";
 import {
   DIAGRAM_PRINT_POLISH_CSS,
   SHARED_HIGHLIGHT_CSS,
@@ -53,112 +49,7 @@ export interface HeadlessPagedRuntimeOptions {
   onStage?: ((stage: BrowserRenderStage) => void | Promise<void>) | undefined;
 }
 
-const markdownPagedBaseStyles =
-  `${markdownPagingCss.replaceAll("[data-paging-document]", "#write")}\n` +
-  "#write .katex-display, #write .md-document-image-block { break-inside: avoid; }\n" +
-  "#write [data-semantic-region=\"cover\"] .doc-cover-title { break-after: auto !important; page-break-after: auto !important; }";
-
-function contentBlockErrors(
-  diagnostics: readonly ContentBlockDiagnostic[],
-  extensionId: string
-): string[] {
-  return diagnostics
-    .filter((diagnostic) => diagnostic.extensionId === extensionId)
-    .map(({ message }, index) => `图表 ${index + 1}：${message}`);
-}
-
-function rewriteEChartsSpec(
-  node: HTMLElement,
-  options: { theme?: string; autoPolish: boolean }
-) {
-  const defEl = node.querySelector(`.${echartsDomContract.definitionClass}`);
-  if (!defEl?.textContent) {
-    return;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(defEl.textContent);
-  } catch {
-    return;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return;
-  }
-  let spec = parsed as Record<string, unknown>;
-  if (
-    options.theme &&
-    (!("theme" in spec) || spec.theme === "document")
-  ) {
-    spec = { ...spec, theme: options.theme };
-  }
-  if (options.autoPolish) {
-    spec = polishEChartsSpecJson(spec);
-  }
-  defEl.textContent = JSON.stringify(spec);
-}
-
-function createDocumentEChartsContentBlock(): ContentBlockExtension {
-  let currentAutoPolish = false;
-  let currentTargetWidthPx = 673;
-  const availableThemes = new Set(listThemes().map(({ name }) => name));
-
-  const extension = createEChartsContentBlock(() =>
-    Promise.resolve({
-      renderEChartsBlock: (element, opts = {}) =>
-        renderEChartsBlock(element, {
-          ...opts,
-          ...(currentAutoPolish
-            ? { layoutMode: "card", targetWidth: currentTargetWidthPx }
-            : {})
-        }),
-      freezeEChartsSvg
-    })
-  );
-
-  return {
-    ...extension,
-    async load() {
-      const renderer = await extension.load();
-      return {
-        ...renderer,
-        async render(...args: Parameters<typeof renderer.render>) {
-          const [, nodes, configuration, context] = args;
-          const cfg =
-            configuration && typeof configuration === "object"
-              ? (configuration as Record<string, unknown>)
-              : {};
-          currentAutoPolish = Boolean(cfg.autoPolish);
-          currentTargetWidthPx =
-            typeof context?.width === "number" && context.width > 0
-              ? Math.round(context.width)
-              : 673;
-          const themeCandidate = typeof cfg.theme === "string" ? cfg.theme : "";
-          const resolvedTheme =
-            themeCandidate &&
-            themeCandidate !== DEFAULT_ECHARTS_THEME &&
-            themeCandidate !== "document" &&
-            availableThemes.has(themeCandidate)
-              ? themeCandidate
-              : undefined;
-
-          if (resolvedTheme || currentAutoPolish) {
-            for (const node of nodes) {
-              rewriteEChartsSpec(node, {
-                ...(resolvedTheme ? { theme: resolvedTheme } : {}),
-                autoPolish: currentAutoPolish
-              });
-            }
-          }
-          await renderer.render(...args);
-        }
-      };
-    }
-  };
-}
-
-/**
- * 面向无头容器与嵌入式分页容器的统一分页运行时。
- */
+/** 面向无头容器与异步导出的无状态一次性分页运行时 */
 export class HeadlessPagedRuntime {
   private readonly registry: ContentBlockRegistry;
   private readonly outputSelector: string;
@@ -170,16 +61,9 @@ export class HeadlessPagedRuntime {
   ) {
     this.outputSelector = options.outputSelector ?? "#paging-output";
     this.activeMermaidAutoFallback = options.mermaidAutoFallback ?? true;
-    this.registry = new ContentBlockRegistry();
-    this.registry.register(
-      createMermaidContentBlock(
-        createMermaidLoader(() => ({
-          autoFallback: this.activeMermaidAutoFallback
-        }))
-      )
-    );
-    this.registry.register(createDocumentEChartsContentBlock());
-    this.registry.register(createImageContentBlock());
+    this.registry = createDocumentContentBlockRegistry({
+      getMermaidAutoFallback: () => this.activeMermaidAutoFallback
+    });
   }
 
   async render(
@@ -195,12 +79,11 @@ export class HeadlessPagedRuntime {
     }
     this.outputRoot.replaceChildren();
 
-    const template = doc.createElement("template");
-    template.innerHTML = payload.articleHtml;
-    const article = template.content.querySelector<HTMLElement>("#write");
-    if (!article) {
-      throw new Error("分页渲染输入缺少 #write 文档容器");
-    }
+    const article = parseArticleFromHtml(
+      doc,
+      payload.articleHtml,
+      "分页渲染输入缺少 #write 文档容器"
+    );
 
     if (target === "pdf") {
       preparePdfDocumentLinks(article);
@@ -325,28 +208,6 @@ export class HeadlessPagedRuntime {
       await paging.destroy().catch(() => undefined);
     }
 
-    const echarts = result.blockTimings.echarts;
-    const mermaid = result.blockTimings.mermaid;
-
-    return {
-      pageCount: result.pageCount,
-      bodyPageCount: result.sequence.bodyPageCount,
-      diagnostics: result.contentBlockDiagnostics,
-      echartsErrors: contentBlockErrors(result.contentBlockDiagnostics, "echarts"),
-      mermaidErrors: contentBlockErrors(result.contentBlockDiagnostics, "mermaid"),
-      timings: {
-        setupMs: result.timings.setupMs,
-        echartsMs: echarts?.renderMs ?? 0,
-        echartsFitMs: (echarts?.fitMs ?? 0) + (echarts?.finalizeMs ?? 0),
-        mermaidMs: mermaid?.renderMs ?? 0,
-        mermaidFitMs: mermaid?.fitMs ?? 0,
-        mermaidConversionMs: mermaid?.finalizeMs ?? 0,
-        resourceWaitMs: result.timings.resourceWaitMs,
-        paginationMs: result.timings.paginationMs,
-        finalizeMs: result.timings.finalizeMs,
-        totalMs: result.timings.totalMs
-      },
-      ...(previewHtml !== undefined ? { previewHtml } : {})
-    };
+    return toPagedRuntimeResult(result, previewHtml);
   }
 }
