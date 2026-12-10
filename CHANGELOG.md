@@ -2,6 +2,13 @@
 
 本文件记录 `@tidaltolabs/markdown-document` 所有用户可感知的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.1] - 2026-12-10
+
+### 变更
+
+- 将 `@mdit/plugin-katex` 替换为 `@mdit/plugin-tex@1.0.2` + `katex@^0.19.1` 直接依赖（保持 `markdown-it@^14` 无 peer 冲突的同时完整对齐 `katex@0.19.x` 样式与结构类名）。
+- 补充 `katex@0.19.x` 版本与渲染结构类回归测试。
+
 ## [0.1.0] - 2026-12-10
 
 ### 新增

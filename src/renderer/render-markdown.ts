@@ -7,8 +7,9 @@
  */
 import { anchor } from "@mdit/plugin-anchor";
 import { footnote } from "@mdit/plugin-footnote";
-import { katex } from "@mdit/plugin-katex";
 import { tasklist } from "@mdit/plugin-tasklist";
+import { tex } from "@mdit/plugin-tex";
+import katexLib from "katex";
 import {
   BLOCK_STYLER_SANITIZE_ALLOWLIST,
   createBlockStylerRegistry,
@@ -160,12 +161,32 @@ function createMarkdownInstance(options: {
       checkboxClass: "task-list-item-checkbox",
       labelClass: "task-list-item-label"
     })
-    .use(katex, {
+    .use(tex, {
+      allowInlineWithSpace: false,
       delimiters: "all",
-      output: "html",
-      throwOnError: false,
-      strict: "warn",
-      trust: false
+      // 直接通过 @mdit/plugin-tex + katex@^0.19.1 集成，避免 @mdit/plugin-katex>=1.1.0 将 peer 提升至 markdown-it@^15 与全栈 14.x 冲突
+      render(content, displayMode) {
+        try {
+          const rendered = katexLib.renderToString(content, {
+            displayMode,
+            output: "html",
+            throwOnError: false,
+            strict: "warn",
+            trust: false
+          });
+          return displayMode ? `<p class="katex-block">${rendered}</p>\n` : rendered;
+        } catch (error) {
+          /* istanbul ignore else -- throwOnError=false 时仅 ParseError 会抛出，此处保底兜底 */
+          if (error instanceof katexLib.ParseError) {
+            const title = escapeRawHtml(error.toString());
+            const escapedContent = escapeRawHtml(content);
+            return displayMode
+              ? `<p class="katex-block katex-error" title="${title}">${escapedContent}</p>\n`
+              : `<span class="katex-error" title="${title}">${escapedContent}</span>`;
+          }
+          throw error;
+        }
+      }
     });
 
   // 兼容 ```mmd 围栏缩写，统一规范为 ```mermaid 交由 markdownItMermaid 接管

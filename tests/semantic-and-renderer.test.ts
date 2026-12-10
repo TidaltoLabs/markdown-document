@@ -272,4 +272,21 @@ type: invalid_unknown
     expect(clean).toContain('rel="noopener noreferrer"');
     expect(clean).toContain('<path d="M0 0"></path>');
   });
+
+  it("KaTeX 依赖与 0.19 渲染结构保持一致", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { createRequire } = await import("node:module");
+    const require = createRequire(import.meta.url);
+    const katexPkg = JSON.parse(
+      readFileSync(require.resolve("katex/package.json"), "utf-8")
+    ) as { version: string };
+
+    expect(katexPkg.version.startsWith("0.19.")).toBe(true);
+
+    const mathRendered = renderMarkdown("$$x^2 + \\frac{a+b}{c}$$");
+    expect(mathRendered.bodyHtml).toContain("katex-display");
+    expect(mathRendered.bodyHtml).toContain("katex-base");
+    expect(mathRendered.bodyHtml).toContain("katex-strut");
+    expect(mathRendered.bodyHtml).toContain("katex-sizing");
+  });
 });
