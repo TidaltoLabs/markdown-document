@@ -4,9 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@tidaltolabs/markdown-paging-echarts@0.2.2>@tidaltolabs/markdown-echarts': 0.5.3
-
 importers:
 
   .:
@@ -24,23 +21,23 @@ importers:
         specifier: 1.0.2
         version: 1.0.2(markdown-it@14.3.3)
       '@tidaltolabs/markdown-block-styler':
-        specifier: 0.1.0
-        version: 0.1.0(markdown-it@14.3.3)
+        specifier: 0.6.0
+        version: 0.6.0(markdown-it@14.3.3)
       '@tidaltolabs/markdown-echarts':
-        specifier: 0.5.3
-        version: 0.5.3(echarts@6.1.0)(markdown-it@14.3.3)
+        specifier: 0.6.0
+        version: 0.6.0(echarts@6.1.0)(markdown-it@14.3.3)
       '@tidaltolabs/markdown-paging':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 0.6.0
+        version: 0.6.0
       '@tidaltolabs/markdown-paging-echarts':
-        specifier: 0.2.2
-        version: 0.2.2(echarts@6.1.0)(markdown-it@14.3.3)
+        specifier: 0.6.0
+        version: 0.6.0(echarts@6.1.0)(markdown-it@14.3.3)
       '@tidaltolabs/markdown-paging-mermaid':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 0.6.0
+        version: 0.6.0
       '@tidaltolabs/paging-engine':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 0.6.0
+        version: 0.6.0
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
@@ -294,34 +291,34 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@tidaltolabs/markdown-block-styler@0.1.0':
-    resolution: {integrity: sha512-7tyA8+MG/9WK1NZ2eC7KedTFPLJM9j19FQZqd+faAu2cVk/IudFV4HHu4EGxyRjWr8wzZ16YkCDuECglL/oIaA==}
+  '@tidaltolabs/markdown-block-styler@0.6.0':
+    resolution: {integrity: sha512-qFySm8qMxW+nmTckCpZAZTf56AEM8z1gYUKvKkMt3RlMxKCm7AXKua3Bf5/TBqcH+vcXVxSc5JugVvfjMYMbjg==}
     engines: {node: '>=22'}
     peerDependencies:
       markdown-it: ^14.3.0
 
-  '@tidaltolabs/markdown-echarts@0.5.3':
-    resolution: {integrity: sha512-+iEC0zwhtXIXsJk7wKbkcH59GDS9Xzj1JC2Qo7BMPxWB5MtbFWx7gBk0cjf0z4i8pncqvXo3A9P8euUNOpv1XQ==}
+  '@tidaltolabs/markdown-echarts@0.6.0':
+    resolution: {integrity: sha512-1kGasTcgsf7ZDoCVoEpj6ZlmeLu/cpSi0ucRhzZ2BJwxze9AzHgCgVj62qdTuGJs26tYL097X7/i6qNZUB0NJQ==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
       echarts: ^6.1.0
       markdown-it: ^14.3.0
 
-  '@tidaltolabs/markdown-paging-echarts@0.2.2':
-    resolution: {integrity: sha512-3YbImfehhL5XVKAbstJX2yURVFeVZrJwR1u7nNpX2zLGGSzsiSXxadvkJogd2DXef006VNIFIMJEc82v88woyg==}
+  '@tidaltolabs/markdown-paging-echarts@0.6.0':
+    resolution: {integrity: sha512-xS6AY7V638g88wGLVtvKwnetCuUAQJdOLgTo+TpkqhlB7A6P8U9eu8au58syOuYnzJQjWOR8EWN4OYPldoXTbA==}
     engines: {node: '>=22'}
 
-  '@tidaltolabs/markdown-paging-mermaid@0.2.2':
-    resolution: {integrity: sha512-/xvbxpobeVMqeDtzF3UmspS3WX4zMMsDUKZnBdOFmuw7tCvECK5UfsmmDp85VKG6q+SXQ1WMYuruY1pGfocU8g==}
+  '@tidaltolabs/markdown-paging-mermaid@0.6.0':
+    resolution: {integrity: sha512-zpUJeTu3JT55olZqqje9wR+FvmTHWkTaolqrs9zEcUXgGfn1JrH519vVRyPHFBE151jMjZW8sdtaXeakc7Lw8w==}
     engines: {node: '>=22'}
 
-  '@tidaltolabs/markdown-paging@0.2.2':
-    resolution: {integrity: sha512-PNuIZPw8/KrV1kW5Qu5lGgKD8yrZM43aWde6qQEZhem8bdgxxvmtrACNpywbj3AT8Ri7JHPMfX4fC4VSyuyPVg==}
+  '@tidaltolabs/markdown-paging@0.6.0':
+    resolution: {integrity: sha512-GYb8hXZBHQKh9E+GJTQNf/rpTRY3H0Jw8xrAzKNVClkHPL9RFFgj0wKttTJYCTFhWy0dPTdfAmZMCIQVKMNuNQ==}
     engines: {node: '>=22'}
 
-  '@tidaltolabs/paging-engine@0.2.2':
-    resolution: {integrity: sha512-ytctTL0ZirfOP0+dojmig9VbAexERJQGLPEHHo91r0o9qI5sKVPdIjJ7jW6Uz4ytMtog76NqS0VhbOySu973IQ==}
+  '@tidaltolabs/paging-engine@0.6.0':
+    resolution: {integrity: sha512-JbURzG61Ebso9x3Hij9EIIqSCSBt3CFIIEVWtEfRIDT9WH9IxK15V5SyR64LnlnXWqR8UZZFHX56e8FlCMzBBg==}
     engines: {node: '>=22'}
 
   '@types/chai@5.2.3':
@@ -1431,38 +1428,38 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@tidaltolabs/markdown-block-styler@0.1.0(markdown-it@14.3.3)':
+  '@tidaltolabs/markdown-block-styler@0.6.0(markdown-it@14.3.3)':
     dependencies:
       markdown-it: 14.3.3
 
-  '@tidaltolabs/markdown-echarts@0.5.3(echarts@6.1.0)(markdown-it@14.3.3)':
+  '@tidaltolabs/markdown-echarts@0.6.0(echarts@6.1.0)(markdown-it@14.3.3)':
     dependencies:
       echarts: 6.1.0
       markdown-it: 14.3.3
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@tidaltolabs/markdown-paging-echarts@0.2.2(echarts@6.1.0)(markdown-it@14.3.3)':
+  '@tidaltolabs/markdown-paging-echarts@0.6.0(echarts@6.1.0)(markdown-it@14.3.3)':
     dependencies:
-      '@tidaltolabs/markdown-echarts': 0.5.3(echarts@6.1.0)(markdown-it@14.3.3)
-      '@tidaltolabs/paging-engine': 0.2.2
+      '@tidaltolabs/markdown-echarts': 0.6.0(echarts@6.1.0)(markdown-it@14.3.3)
+      '@tidaltolabs/paging-engine': 0.6.0
     transitivePeerDependencies:
       - echarts
       - markdown-it
 
-  '@tidaltolabs/markdown-paging-mermaid@0.2.2':
+  '@tidaltolabs/markdown-paging-mermaid@0.6.0':
     dependencies:
       '@mermaid-js/layout-elk': 0.2.2(mermaid@11.16.0)
-      '@tidaltolabs/paging-engine': 0.2.2
+      '@tidaltolabs/paging-engine': 0.6.0
       markdown-it: 14.3.3
       mermaid: 11.16.0
 
-  '@tidaltolabs/markdown-paging@0.2.2':
+  '@tidaltolabs/markdown-paging@0.6.0':
     dependencies:
-      '@tidaltolabs/paging-engine': 0.2.2
+      '@tidaltolabs/paging-engine': 0.6.0
       markdown-it: 14.3.3
 
-  '@tidaltolabs/paging-engine@0.2.2':
+  '@tidaltolabs/paging-engine@0.6.0':
     dependencies:
       pagedjs: 0.4.3
 

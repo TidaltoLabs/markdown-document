@@ -2,6 +2,13 @@
 
 本文件记录 `@tidaltolabs/markdown-document` 所有用户可感知的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.6.0] - 2026-12-15
+
+### 变更
+
+- 随 `markdown-kit` 全生态锁步统一升级版本号至 `0.6.0`。
+- 将全部 `@tidaltolabs/*` L0/L1 依赖（`markdown-block-styler`、`markdown-echarts`、`paging-engine`、`markdown-paging`、`markdown-paging-echarts`、`markdown-paging-mermaid`）统一对齐至 `0.6.0`，移除旧版本 `overrides` 覆盖。
+
 ## [0.2.0] - 2026-12-11
 
 ### 新增
