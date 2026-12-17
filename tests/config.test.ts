@@ -281,12 +281,13 @@ describe("document-link 安全分类与编解码", () => {
 
   it("对本地链接执行可逆的 PDF 占位编码与还原", () => {
     const encoded = encodeLocalDocumentLinkForPdf("./appendix.md");
-    expect(encoded).toContain("https://morphdoc.local.invalid/document-link");
+    expect(encoded).toContain("https://markdown-document.local.invalid/document-link");
     expect(decodeLocalDocumentLinkFromPdf(encoded!)).toBe("./appendix.md");
+    expect(decodeLocalDocumentLinkFromPdf("https://morphdoc.local.invalid/document-link?href=./legacy.md")).toBe("./legacy.md");
 
     expect(encodeLocalDocumentLinkForPdf("https://example.com")).toBeUndefined();
     expect(decodeLocalDocumentLinkFromPdf("not-a-url")).toBeUndefined();
     expect(decodeLocalDocumentLinkFromPdf("https://evil.com/document-link?href=a")).toBeUndefined();
-    expect(decodeLocalDocumentLinkFromPdf("https://morphdoc.local.invalid/document-link?href=https://x.com")).toBeUndefined();
+    expect(decodeLocalDocumentLinkFromPdf("https://markdown-document.local.invalid/document-link?href=https://x.com")).toBeUndefined();
   });
 });

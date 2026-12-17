@@ -196,7 +196,7 @@ describe("browser 连续预览与双模式运行时", () => {
     });
     const [documentNode, options] = render.mock.calls[0]!;
     expect(documentNode.querySelector("a")?.href).toContain(
-      "https://morphdoc.local.invalid/"
+      "https://markdown-document.local.invalid/"
     );
     expect(options).toMatchObject({
       cover: { followingPageNumberStart: 7 },

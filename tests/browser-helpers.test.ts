@@ -168,7 +168,7 @@ flowchart LR
       querySelectorAll: () => [fakeLink]
     } as unknown as ParentNode;
     expect(preparePdfDocumentLinks(fakeRoot)).toBe(1);
-    expect(attrs.get("href")).toContain("https://morphdoc.local.invalid/document-link");
+    expect(attrs.get("href")).toContain("https://markdown-document.local.invalid/document-link");
 
     let removedCount = 0;
     const imgs = [
@@ -191,7 +191,7 @@ flowchart LR
     const html = collectStandalonePreviewHtml(fakeOutputRoot, '测试<标题>');
     expect(html).toContain("<title>测试&lt;标题&gt;</title>");
     expect(html).toContain("Content-Security-Policy");
-    expect(html).toContain("data-morphdoc-preview-viewport");
+    expect(html).toContain("data-md-preview-viewport");
     expect(html).toContain("body { margin: 0; }");
   });
 });

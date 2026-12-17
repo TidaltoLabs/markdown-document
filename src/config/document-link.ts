@@ -22,7 +22,8 @@ const windowsAbsolutePathPattern = /^[a-z]:[\\/]/iu;
 const windowsUncPathPattern = /^\\\\[^\\]/u;
 const unsafeSchemePattern = /^(?:data|javascript|vbscript)$/u;
 const controlCharacterPattern = /[\u0000-\u001f\u007f]/u;
-const pdfLocalLinkOrigin = "https://morphdoc.local.invalid";
+const pdfLocalLinkOrigin = "https://markdown-document.local.invalid";
+const legacyPdfLocalLinkOrigin = "https://morphdoc.local.invalid";
 const pdfLocalLinkPath = "/document-link";
 
 function result(
@@ -118,7 +119,8 @@ export function decodeLocalDocumentLinkFromPdf(rawHref: string): string | undefi
     return undefined;
   }
   if (
-    encoded.origin !== pdfLocalLinkOrigin ||
+    (encoded.origin !== pdfLocalLinkOrigin &&
+      encoded.origin !== legacyPdfLocalLinkOrigin) ||
     encoded.pathname !== pdfLocalLinkPath
   ) {
     return undefined;

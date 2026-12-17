@@ -20,8 +20,8 @@ import {
   markdownItECharts,
   type MarkdownItEChartsErrorContext
 } from "@tidaltolabs/markdown-echarts";
-import { markdownItPaging } from "@tidaltolabs/markdown-paging";
-import { markdownItMermaid } from "@tidaltolabs/markdown-paging-mermaid";
+import { markdownItPaging } from "@tidaltolabs/paging-engine/markdown";
+import { markdownItMermaid } from "@tidaltolabs/paging-engine/mermaid";
 import matter from "gray-matter";
 import hljs from "highlight.js";
 import MarkdownIt from "markdown-it";
@@ -351,24 +351,27 @@ const marginShorthandStylePattern =
 const transparentColorStylePattern = /^transparent$/u;
 
 const safeHtmlOptions: sanitizeHtml.IOptions = {
-  allowedTags: [
-    ...sanitizeHtml.defaults.allowedTags,
-    "article",
-    "div",
-    "figure",
-    "figcaption",
-    "img",
-    "input",
-    "mark",
-    "section",
-    "span",
-    "sub",
-    "summary",
-    "sup",
-    "svg",
-    "path",
-    "line"
-  ],
+  allowedTags: Array.from(
+    new Set([
+      ...sanitizeHtml.defaults.allowedTags,
+      ...BLOCK_STYLER_SANITIZE_ALLOWLIST.allowedTags,
+      "article",
+      "div",
+      "figure",
+      "figcaption",
+      "img",
+      "input",
+      "mark",
+      "section",
+      "span",
+      "sub",
+      "summary",
+      "sup",
+      "svg",
+      "path",
+      "line"
+    ])
+  ),
   allowedAttributes: {
     "*": [
       "class",
@@ -379,6 +382,7 @@ const safeHtmlOptions: sanitizeHtml.IOptions = {
       ...(BLOCK_STYLER_SANITIZE_ALLOWLIST.allowedAttributes["*"] ?? [])
     ],
     a: ["href", "name", "target", "rel"],
+    button: [...(BLOCK_STYLER_SANITIZE_ALLOWLIST.allowedAttributes["button"] ?? [])],
     div: ["class", "data-mermaid-pending", "data-callout"],
     figure: [
       "class",

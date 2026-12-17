@@ -38,7 +38,7 @@ export function collectStandalonePreviewHtml(
     .join("\n");
 
   const previewViewportStyle = [
-    "<style data-morphdoc-preview-viewport>",
+    "<style data-md-preview-viewport>",
     "  html, body {",
     "    width: 100% !important;",
     "    height: auto !important;",

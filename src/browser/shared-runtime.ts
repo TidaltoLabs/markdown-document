@@ -5,9 +5,9 @@
  */
 import { echartsDomContract, listThemes } from "@tidaltolabs/markdown-echarts";
 import { freezeEChartsSvg, renderEChartsBlock } from "@tidaltolabs/markdown-echarts/browser";
-import { createImageContentBlock, markdownPagingCss } from "@tidaltolabs/markdown-paging";
-import { createEChartsContentBlock } from "@tidaltolabs/markdown-paging-echarts";
-import { createMermaidContentBlock } from "@tidaltolabs/markdown-paging-mermaid";
+import { createImageContentBlock, markdownPagingCss } from "@tidaltolabs/paging-engine/markdown";
+import { createEChartsContentBlock } from "@tidaltolabs/paging-engine/echarts";
+import { createMermaidContentBlock } from "@tidaltolabs/paging-engine/mermaid";
 import {
   ContentBlockRegistry,
   type ContentBlockDiagnostic,
@@ -38,7 +38,7 @@ export interface PagedRuntimeResult extends PagedDocumentRenderResult {
 
 export const markdownPagedBaseStyles =
   `${markdownPagingCss.replaceAll("[data-paging-document]", "#write")}\n` +
-  "#write .katex-display, #write .md-document-image-block { break-inside: avoid; }\n" +
+  "#write .katex-display, #write .md-document-image-block, #write .md-bs-callout { break-inside: avoid; page-break-inside: avoid; }\n" +
   "#write [data-semantic-region=\"cover\"] .doc-cover-title { break-after: auto !important; page-break-after: auto !important; }";
 
 /** 将内容块诊断列表映射为按扩展 ID 归类的中文错误消息 */

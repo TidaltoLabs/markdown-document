@@ -2,6 +2,11 @@
 
 本文件记录 `@tidaltolabs/markdown-document` 所有用户可感知的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.7.0] - 2026-12-17
+
+- 迁移分页与图表导入至合并后的 `@tidaltolabs/paging-engine/*` 子路径并移除旧独立适配包依赖；统一 `.md-bs-callout` 分页样式与清洗白名单；将默认本地链接占位域名与预览视口标识去宿主化（保留对旧 `morphdoc` 占位链接的向后兼容解码）。
+- 随 `markdown-kit` 全生态锁步统一升版至 `0.7.0`。
+
 ## [0.6.0] - 2026-12-15
 
 ### 变更
