@@ -1,9 +1,10 @@
 {
   "name": "@tidaltolabs/markdown-document",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "面向结构化 Markdown 文档的配置校验、语义结构建模、安全 HTML 渲染与同源分页运行底座",
   "license": "Apache-2.0",
   "type": "module",
+  "sideEffects": false,
   "packageManager": "pnpm@11.7.0",
   "engines": {
     "node": ">=22.0.0"
@@ -54,9 +55,9 @@
     "@mdit/plugin-footnote": "~1.0.1",
     "@mdit/plugin-tasklist": "~1.0.1",
     "@mdit/plugin-tex": "1.0.2",
-    "@tidaltolabs/markdown-block-styler": "0.7.3",
-    "@tidaltolabs/markdown-echarts": "0.7.3",
-    "@tidaltolabs/paging-engine": "0.7.3",
+    "@tidaltolabs/markdown-block-styler": "0.7.4",
+    "@tidaltolabs/markdown-echarts": "0.7.4",
+    "@tidaltolabs/paging-engine": "0.7.4",
     "gray-matter": "^4.0.3",
     "highlight.js": "^11.11.1",
     "katex": "^0.19.1",
