@@ -21,14 +21,20 @@ importers:
         specifier: 1.0.2
         version: 1.0.2(markdown-it@14.3.3)
       '@tidaltolabs/markdown-block-styler':
-        specifier: 0.7.4
-        version: 0.7.4(markdown-it@14.3.3)
+        specifier: 0.8.0
+        version: 0.8.0(markdown-it@14.3.3)
       '@tidaltolabs/markdown-echarts':
-        specifier: 0.7.4
-        version: 0.7.4(echarts@6.1.0)(markdown-it@14.3.3)
+        specifier: 0.8.0
+        version: 0.8.0(echarts@6.1.0)(markdown-it@14.3.3)
+      '@tidaltolabs/markdown-font-pack':
+        specifier: 0.8.0
+        version: 0.8.0
+      '@tidaltolabs/markdown-themes':
+        specifier: 0.8.0
+        version: 0.8.0(markdown-it@14.3.3)
       '@tidaltolabs/paging-engine':
-        specifier: 0.7.4
-        version: 0.7.4(@mermaid-js/layout-elk@0.2.2(mermaid@11.16.0))(echarts@6.1.0)(markdown-it@14.3.3)(mermaid@11.16.0)
+        specifier: 0.8.0
+        version: 0.8.0(@mermaid-js/layout-elk@0.2.2(mermaid@11.16.0))(echarts@6.1.0)(markdown-it@14.3.3)(mermaid@11.16.0)
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
@@ -282,22 +288,27 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@tidaltolabs/markdown-block-styler@0.7.4':
-    resolution: {integrity: sha512-ddQlOing232jr1NfJRCkgbEMxily3x4znAilcMJFb6V9Rux+k1B+Cr7zbB1K4eM3BfE8qd5bbhG5IrWXO7f37g==}
+  '@tidaltolabs/markdown-block-styler@0.8.0':
+    resolution: {integrity: sha512-auLmYLLGMxP4ds4h+jh45RWLvpOqd+HC+DfvR8e43rxVFMRZI+yjHeL9BliIsYvoxzraNGZtTOhwmiYTGIGlMw==}
     engines: {node: '>=22'}
     peerDependencies:
       markdown-it: ^14.3.0
 
-  '@tidaltolabs/markdown-echarts@0.7.4':
-    resolution: {integrity: sha512-Uhgokg5lwCuNxcdSGe0a2Ef2R3SNKHL90cnM8qRy8nho+HPfkHqgz5roXC/yEpyfVXFzAtQP55H8O4NzFC9u/Q==}
+  '@tidaltolabs/markdown-echarts@0.8.0':
+    resolution: {integrity: sha512-zZfoH6K7PEvA146n7af5ZV0XRv+/WfswEzham5mFVARmm1XwxxEL/COScY3CoHumvIqwCPhq2sMVO9H1mXULVA==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
       echarts: ^6.1.0
       markdown-it: ^14.3.0
 
-  '@tidaltolabs/markdown-mermaid@0.7.4':
-    resolution: {integrity: sha512-iJ3yoGmifwbYK/wxHSyV+ugZ5PSnv7EF2ve/i0Ya5WeyVJnfEanwC7WQLODa+iVAAWyZ0VoD83CE2ZijB0b50Q==}
+  '@tidaltolabs/markdown-font-pack@0.8.0':
+    resolution: {integrity: sha512-rDdXSs9GazuGNXMdueVZRMOON8B+w3Tbkkf6ZZeXr1EWjeWI0mJLcaoDAMJKZNK1W5q2grz3G28qQygI/MY0Fg==}
+    engines: {node: '>=22.0.0'}
+    hasBin: true
+
+  '@tidaltolabs/markdown-mermaid@0.8.0':
+    resolution: {integrity: sha512-lYbGneqp2KWsDKqup9DapLQwwpccmL4IRsMBnHbGc0KFLC8t5q8tTbyzebiACOD9QjM53zbWCtYfBjR5izZejA==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@mermaid-js/layout-elk': '>=0.1.0'
@@ -308,8 +319,17 @@ packages:
       mermaid:
         optional: true
 
-  '@tidaltolabs/paging-engine@0.7.4':
-    resolution: {integrity: sha512-+maLt+9kgZmzC+bUJBWYFlaLDpDFuKGJYzA+ijct0QPL0X+AWmK3OiuEGgyC3zVNR6Yp2wHcLzZgxNSS5kDlKw==}
+  '@tidaltolabs/markdown-themes@0.8.0':
+    resolution: {integrity: sha512-9z8+a+4qJTTgp4NNQZ5rpXbdhFAyMSqIRsh7WYSlzF7Div94hbzleSJ48tm4qyb8uNV5dP2kodOYy6UNpnWOAw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      markdown-it: ^14.3.0
+    peerDependenciesMeta:
+      markdown-it:
+        optional: true
+
+  '@tidaltolabs/paging-engine@0.8.0':
+    resolution: {integrity: sha512-N5TDz/k+OMSU/PHBgfAvqcgtLjlQtgI6eVXNwtPfjPBBwwTDWIbYrjVp2zoIYWJ/9fjDrBc3CBSPtA8veZOF3g==}
     engines: {node: '>=22'}
     peerDependencies:
       '@mermaid-js/layout-elk': ^0.2.2
@@ -817,6 +837,12 @@ packages:
       picomatch:
         optional: true
 
+  fflate@0.8.3:
+    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
+
+  fontverter@2.0.0:
+    resolution: {integrity: sha512-DFVX5hvXuhi1Jven1tbpebYTCT9XYnvx6/Z+HFUPb7ZRMCW+pj2clU9VMhoTPgWKPhAs7JJDSk3CW1jNUvKCZQ==}
+
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
@@ -1045,6 +1071,9 @@ packages:
   pagedjs@0.4.3:
     resolution: {integrity: sha512-YtAN9JAjsQw1142gxEjEAwXvOF5nYQuDwnQ67RW2HZDkMLI+b4RsBE37lULZa9gAr6kDAOGBOhXI4wGMoY3raw==}
 
+  pako@1.0.11:
+    resolution: {integrity: sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw==}
+
   parse-srcset@1.0.2:
     resolution: {integrity: sha512-/2qh0lav6CmI15FzA3i/2Bzk2zCgQhGMkvhOhKNcBVQ1ldgpbfiNTVslmooUmWJcADi1f1kIeynbDRVzNlfR6Q==}
 
@@ -1263,6 +1292,10 @@ packages:
       jsdom:
         optional: true
 
+  wawoff2@2.0.1:
+    resolution: {integrity: sha512-r0CEmvpH63r4T15ebFqeOjGqU4+EgTx4I510NtK35EMciSdcTxCw3Byy3JnBonz7iyIFZ0AbVo0bbFpEVuhCYA==}
+    hasBin: true
+
   whatwg-mimetype@3.0.0:
     resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
     engines: {node: '>=12'}
@@ -1271,6 +1304,9 @@ packages:
     resolution: {integrity: sha512-hUrmaWBdVDcxvYqnyh09zunKzROWjbZTiNy8dBEjkS7ehEDQibXJ7XvlmtbwuTclUiIyN+CyXQD4Vmko8fNm8w==}
     engines: {node: '>=8'}
     hasBin: true
+
+  woff2sfnt-sfnt2woff@1.0.0:
+    resolution: {integrity: sha512-edK4COc1c1EpRfMqCZO1xJOvdUtM5dbVb9iz97rScvnTevqEB3GllnLWCmMVp1MfQBdF1DFg/11I0rSyAdS4qQ==}
 
   ws@8.23.1:
     resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
@@ -1433,26 +1469,38 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@tidaltolabs/markdown-block-styler@0.7.4(markdown-it@14.3.3)':
+  '@tidaltolabs/markdown-block-styler@0.8.0(markdown-it@14.3.3)':
     dependencies:
       markdown-it: 14.3.3
 
-  '@tidaltolabs/markdown-echarts@0.7.4(echarts@6.1.0)(markdown-it@14.3.3)':
+  '@tidaltolabs/markdown-echarts@0.8.0(echarts@6.1.0)(markdown-it@14.3.3)':
     dependencies:
       echarts: 6.1.0
       markdown-it: 14.3.3
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@tidaltolabs/markdown-mermaid@0.7.4(@mermaid-js/layout-elk@0.2.2(mermaid@11.16.0))(mermaid@11.16.0)':
+  '@tidaltolabs/markdown-font-pack@0.8.0':
+    dependencies:
+      fflate: 0.8.3
+      fontverter: 2.0.0
+      zod: 4.6.7
+
+  '@tidaltolabs/markdown-mermaid@0.8.0(@mermaid-js/layout-elk@0.2.2(mermaid@11.16.0))(mermaid@11.16.0)':
     optionalDependencies:
       '@mermaid-js/layout-elk': 0.2.2(mermaid@11.16.0)
       mermaid: 11.16.0
 
-  '@tidaltolabs/paging-engine@0.7.4(@mermaid-js/layout-elk@0.2.2(mermaid@11.16.0))(echarts@6.1.0)(markdown-it@14.3.3)(mermaid@11.16.0)':
+  '@tidaltolabs/markdown-themes@0.8.0(markdown-it@14.3.3)':
     dependencies:
-      '@tidaltolabs/markdown-echarts': 0.7.4(echarts@6.1.0)(markdown-it@14.3.3)
-      '@tidaltolabs/markdown-mermaid': 0.7.4(@mermaid-js/layout-elk@0.2.2(mermaid@11.16.0))(mermaid@11.16.0)
+      zod: 4.6.7
+    optionalDependencies:
+      markdown-it: 14.3.3
+
+  '@tidaltolabs/paging-engine@0.8.0(@mermaid-js/layout-elk@0.2.2(mermaid@11.16.0))(echarts@6.1.0)(markdown-it@14.3.3)(mermaid@11.16.0)':
+    dependencies:
+      '@tidaltolabs/markdown-echarts': 0.8.0(echarts@6.1.0)(markdown-it@14.3.3)
+      '@tidaltolabs/markdown-mermaid': 0.8.0(@mermaid-js/layout-elk@0.2.2(mermaid@11.16.0))(mermaid@11.16.0)
       pagedjs: 0.4.3
     optionalDependencies:
       '@mermaid-js/layout-elk': 0.2.2(mermaid@11.16.0)
@@ -2011,6 +2059,13 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.7
 
+  fflate@0.8.3: {}
+
+  fontverter@2.0.0:
+    dependencies:
+      wawoff2: 2.0.1
+      woff2sfnt-sfnt2woff: 1.0.0
+
   fsevents@2.3.3:
     optional: true
 
@@ -2230,6 +2285,8 @@ snapshots:
       css-tree: 1.1.3
       event-emitter: 0.3.7
 
+  pako@1.0.11: {}
+
   parse-srcset@1.0.2: {}
 
   path-data-parser@0.1.0: {}
@@ -2395,12 +2452,20 @@ snapshots:
     transitivePeerDependencies:
       - msw
 
+  wawoff2@2.0.1:
+    dependencies:
+      argparse: 2.0.1
+
   whatwg-mimetype@3.0.0: {}
 
   why-is-node-running@2.3.0:
     dependencies:
       siginfo: 2.0.0
       stackback: 0.0.2
+
+  woff2sfnt-sfnt2woff@1.0.0:
+    dependencies:
+      pako: 1.0.11
 
   ws@8.23.1: {}
 

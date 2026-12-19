@@ -2,6 +2,18 @@
 
 本文件记录 `@tidaltolabs/markdown-document` 所有用户可感知的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.0] - 2026-12-19
+
+### 新增
+- 新增 `./node` 子路径：提供 `createDocumentThemeRegistry`（聚合内置 15 主题、外挂本地主题与 `font-pack`，同时兼容 `docxFonts.faces` 与 `docx.fonts`）、`createSafeImageResolver`（含 DNS 固定 IP 防重绑定、IPv4/IPv6/6to4/NAT64/保留段 SSRF 阻断、SVG 实体/命名空间/SMIL/CSS 绕过清洗、可选受控 `localRoot`）以及共享常量 `HIDE_COVER_EXTRA_CSS` / `MAXIMUM_MARKDOWN_LENGTH` / `resolveShouldHideCover` / `normalizeFrontMatterError`。
+- 新增 `./front-matter` 子路径：提供五类文档画像 YAML 双向解析/序列化与标量工具（未知 `profile` 与差异 `date`/`version` 无损透传）。
+- 新增 `./source` 子路径：提供宿主无关的围栏/块识别、滚动同步与双击定位、工作室写回区间计算及纯文本 Markdown 编辑变换。
+
+### 修复
+- `fetchWithPinnedAddresses` 自定义 `lookup` 兼容 Node.js 20+/22 Happy Eyeballs `{ all: true }` 数组回调签名。
+- `readThemeStaticAsset` 路径穿越异常统一包装为 403 `DocumentThemeAssetForbiddenError`；`loadSharedFontCss` 在自定义 `assetUrl` 下不再污染共享缓存。
+- `extractEditableBlocks` 遵循 CommonMark 规范，遇未闭合围栏或多行 `$$` 立即终止扫描。
+
 ## [0.7.4] - 2026-12-18
 
 - 补齐 `"sideEffects": false` 声明，对齐 `@tidaltolabs/markdown-block-styler`、`@tidaltolabs/markdown-echarts` 与 `@tidaltolabs/paging-engine` 至 `0.7.4` 并全生态锁步升版至 `0.7.4`。
