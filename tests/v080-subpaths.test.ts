@@ -244,6 +244,37 @@ describe("markdown-document/front-matter 与 ./source v0.8.0", () => {
     expect(blocks.map((b) => b.kind)).toEqual(["front-matter", "mermaid"]);
     expect(toEditorFenceBlockItems(blocks)).toHaveLength(2);
     expect(findEditableBlockAtOffset(blocks, md.indexOf("flowchart"))?.kind).toBe("mermaid");
+
+    const fmMermaidMd = [
+      "```mermaid",
+      "%% 注释",
+      "---",
+      "config:",
+      "  layout: elk",
+      "---",
+      "flowchart LR",
+      "  A --> B",
+      "```",
+      "",
+      "```mermaid",
+      "---",
+      "config:",
+      "  theme: neutral",
+      "---",
+      "sequenceDiagram",
+      "  U->>S: 请求",
+      "```",
+      "",
+      "```mermaid",
+      "---",
+      "config:",
+      "  layout: elk",
+      "flowchart LR",
+      "  A --> B",
+      "```"
+    ].join("\n");
+    const fmBlocks = extractEditableBlocks(fmMermaidMd);
+    expect(fmBlocks.map((b) => b.label)).toEqual(["Mermaid · 流程图", "Mermaid · 时序图", "Mermaid · Mermaid"]);
     const stats = computeMarkdownStats(md);
     expect(stats.lines).toBe(13);
     expect(stats.words).toBeGreaterThan(0);

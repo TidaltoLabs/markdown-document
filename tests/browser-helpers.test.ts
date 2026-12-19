@@ -96,6 +96,10 @@ flowchart LR
     expect(resolveMermaidLayout("%% comment\nflowchart TD\nA-->B", "elk")).toBe("elk");
     expect(resolveMermaidLayout("sequenceDiagram\nA->>B: hi", "elk")).toBe("dagre");
     expect(resolveMermaidLayout("flowchart TD\nA-->B", "dagre")).toBe("dagre");
+    expect(resolveMermaidLayout("---\nconfig:\n  layout: elk\n---\nflowchart LR\n  A[输入] --> B[输出]", "elk")).toBe("elk");
+    expect(resolveMermaidLayout("---\nconfig:\n  theme: neutral\n---\nsequenceDiagram\n  U->>S: 请求", "elk")).toBe("dagre");
+    expect(resolveMermaidLayout("---\nconfig:\n  layout: elk\nflowchart LR\n  A --> B", "elk")).toBe("dagre");
+    expect(resolveMermaidLayout("%% comment\n---\nconfig:\n  layout: elk\n---\nstateDiagram-v2\n  [*] --> A", "elk")).toBe("elk");
   });
 
   it("sequenceDiagram 切换 dagre 后立即恢复 baseConfig，并支持禁用 autoFallback", async () => {

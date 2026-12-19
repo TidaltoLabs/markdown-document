@@ -42,11 +42,34 @@ export interface MarkdownDocumentStats {
   words: number;
 }
 
+function skipMermaidFrontmatterLines(lines: readonly string[]): readonly string[] {
+  let openIdx = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = lines[i]!;
+    if (!trimmed || trimmed.startsWith("%%")) {
+      continue;
+    }
+    if (trimmed === "---") {
+      openIdx = i;
+    }
+    break;
+  }
+  if (openIdx === -1) {
+    return lines;
+  }
+  for (let j = openIdx + 1; j < lines.length; j += 1) {
+    if (lines[j] === "---") {
+      return lines.slice(j + 1);
+    }
+  }
+  return lines;
+}
+
 function detectMermaidSubtypeLabel(body: string): string {
-  const lines = body
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("%%"));
+  const trimmedLines = body.split(/\r?\n/u).map((line) => line.trim());
+  const lines = skipMermaidFrontmatterLines(trimmedLines).filter(
+    (line) => line && !line.startsWith("%%")
+  );
   const head = lines[0]?.toLowerCase() ?? "";
   if (head.startsWith("sequencediagram")) {
     return "时序图";

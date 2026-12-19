@@ -15,7 +15,25 @@ export function sanitizeMermaidSource(rawCode: string): string {
     .replace(DANGEROUS_CLICK_RE, "");
 }
 
-/** 依据首条非注释指令判断图型是否支持 ELK 布局，否则回退 Dagre */
+/** 跳过前导空行/注释与合法闭合的 YAML frontmatter（孤立未闭合 `---` 原样保留） */
+function skipMermaidFrontmatter(lines: readonly string[]): readonly string[] {
+  let openIdx = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = lines[i]!.trim();
+    if (!trimmed || trimmed.startsWith("%%")) continue;
+    if (trimmed === "---") openIdx = i;
+    break;
+  }
+  if (openIdx === -1) return lines;
+  for (let j = openIdx + 1; j < lines.length; j += 1) {
+    if (lines[j]!.trim() === "---") {
+      return lines.slice(j + 1);
+    }
+  }
+  return lines;
+}
+
+/** 依据首条非注释指令判断图型是否支持 ELK 布局（先跳过闭合 YAML frontmatter），否则回退 Dagre */
 export function resolveMermaidLayout(
   rawCode: string,
   preferredLayout: "dagre" | "elk" = "elk"
@@ -23,7 +41,8 @@ export function resolveMermaidLayout(
   if (preferredLayout === "dagre") {
     return "dagre";
   }
-  for (const rawLine of rawCode.replaceAll("\r\n", "\n").split("\n")) {
+  const bodyLines = skipMermaidFrontmatter(rawCode.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n"));
+  for (const rawLine of bodyLines) {
     const trimmed = rawLine.trim();
     if (!trimmed || trimmed.startsWith("%%")) continue;
     return ELK_COMPATIBLE_MERMAID_RE.test(trimmed) ? "elk" : "dagre";
