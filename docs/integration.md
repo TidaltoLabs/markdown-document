@@ -9,7 +9,7 @@
 ```mermaid
 flowchart LR
     BS["@tidaltolabs/markdown-block-styler"] --> MD["@tidaltolabs/markdown-document"]
-    MT["@tidaltolabs/markdown-themes-engine"] --> MD
+    MT["@tidaltolabs/markdown-themes"] --> MD
     ME["@tidaltolabs/markdown-echarts"] --> MD
     MM["@tidaltolabs/markdown-mermaid"] --> MD
     MD -- "PagedDocumentPayload" --> PE["@tidaltolabs/paging-engine"]

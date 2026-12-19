@@ -1,6 +1,6 @@
 # markdown-document 使用指南
 
-本指南阐述如何在 Node 服务端预处理管线与浏览器预览/打印环境中组合使用 `@tidaltolabs/markdown-document`（`0.2.0`）。
+本指南阐述如何在 Node 服务端预处理管线与浏览器预览/打印环境中组合使用 `@tidaltolabs/markdown-document`（`0.8.1`）。
 
 ---
 

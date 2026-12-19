@@ -12,21 +12,20 @@
 
 - **运行时**：Node.js `>=22.0.0`（CI 与 `.nvmrc` 锁定 `26.13.1`）、TypeScript strict 模式（`NodeNext` ESM）、pnpm。
 - **生态依赖**：消费 `markdown-kit` L0–L1 已发布的 `@tidaltolabs/*` 包；严禁在 `dependencies` / `devDependencies` 中引用任何具体产品宿主（如 `MorphDoc`、`morphdoc-server`）。
-- **单包多入口**：对外暴露 `.`、`./config`、`./semantic`、`./renderer`、`./browser` 五个子路径，严格隔离 Node/DOM 无关纯逻辑与浏览器 DOM 代码。
+- **单包多入口**：对外暴露 `.`、`./config`、`./semantic`、`./renderer`、`./browser`、`./node`、`./front-matter`、`./source` 共八个子路径，严格隔离纯逻辑、浏览器 DOM 与 Node 文件/网络能力（`sideEffects: false`）。
 - **已知依赖坑**：调用 `gray-matter` 时必须显式传入空选项对象 `matter(source, {})`，防止命中其全局缓存导致的幂等污染。
 
 ## 3. 明确不做的事（能力边界）
 
 1. **不做 HTTP 服务、进程池与任务调度**：Playwright 浏览器池、HTTP 路由、并发排队与异步任务全部归 `morphdoc-server`。
 2. **不做桌面端壳与前端编辑 UI**：Electron IPC 与 React/Vue 编辑器归 `MorphDoc`。
-3. **不做本地文件系统扫描与网络抓取**：主题目录扫描与图片加载策略由各宿主自行实现（本库仅提供纯转换与语义结构构建）。
+3. **不做无约束宿主协议与 UI 绑定**：`./node` 仅提供受 SSRF 防护、大小/魔数校验与显式扩展端口约束的 `createSafeImageResolver` 与 `DocumentThemeRegistry`（默认严禁任意读盘）；具体桌面 IPC/协议路由与上传鉴权归宿主负责。
 4. **不做 DOCX / Pandoc 转换**：DOCX 引擎保留在 `MorphDoc` 或后续专用扩展中。
 
 ## 4. 版本号规则（x.y.z）
 
-- `x`：仅在对公开契约（`ExportConfig` / 导出子路径 API）做不兼容变更时递增（`x=1` 表示首个正式稳定对外版本）。
-- `y`：与里程碑强绑定（`M01 → 0.1.z`、`M02 → 0.2.z`、`M03 → 0.3.z`）。
-- `z`：同一里程碑内增量修复递增，禁止未过里程碑提前动 `y`；发版必须同步 `ROADMAP.md` 与 `CHANGELOG.md`。
+- 自 `markdown-kit v0.6.0` 起，本仓遵循全 14 仓严格锁步统一版本号纪律（当前发布基线 **`0.8.1`**）。
+- `x`：破坏性公开契约变更时递增；`y`：里程碑功能演进递增；`z`：同一基线内兼容性修复递增。发版须与 `markdown-kit` 总仓拓扑顺序（`L0 -> L1 -> L2`）及 `ROADMAP.md` / `CHANGELOG.md` 同步对齐。
 
 ## 5. 验收门禁（可判真伪）
 

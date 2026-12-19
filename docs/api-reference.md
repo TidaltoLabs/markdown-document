@@ -1,6 +1,6 @@
 # markdown-document 完整 API 与参数参考
 
-本文档列出 `@tidaltolabs/markdown-document@0.2.0` 四个子路径的公共类型、Zod Schema、渲染器与运行时 API。
+本文档列出 `@tidaltolabs/markdown-document@0.8.1` 全部八个子路径（`.`、`./config`、`./semantic`、`./renderer`、`./browser`、`./node`、`./front-matter`、`./source`）的公共类型、Zod Schema、渲染器与运行时 API。
 
 ---
 
@@ -47,3 +47,17 @@
 - **`DocumentPreviewRuntime`**（alias `PagedDocumentRuntime`）：支持 `PagedDocumentRenderOptions` 与 `ContinuousDocumentRenderOptions`。
 - **辅助工具**：`polishEChartsSpecJson`、`createMermaidLoader`、`sanitizeMermaidSource`、`resolveMermaidLayout`、`preparePdfDocumentLinks`、`sanitizePreviewImages`、`collectStandalonePreviewHtml`、`createDocumentContentBlockRegistry`、`parseArticleFromHtml`、`toPagedRuntimeResult`、`mountContinuousRenderStage`。
 - **内置样式常量**：`documentBaseCss`、`documentInteractionCss`、`SHARED_HIGHLIGHT_CSS`、`DIAGRAM_PRINT_POLISH_CSS`、`continuousDocumentGeometryCss`、`markdownPagedBaseStyles`、`enablePrintMediaForPreview(css)`。
+
+---
+
+## 4. Node 安全图片与主题注册表 (`/node`)
+
+- **`createSafeImageResolver(options)`**：支持 SSRF 阻断、LRU `remoteCache`（修复 `signal` 穿透）、图片魔数与 SVG XSS 校验；`resolveImages(markdown, resources?, signalOrOptions?)` 兼容 3 参 `AbortSignal` 及按次 `{ signal, localRoot, allowUnrestrictedLocalFiles, localLoader }`（默认严禁读盘）。
+- **`DocumentThemeRegistry(options)`**：支持自定义 `bundledRoot`、多目录 `fontPackRoots`（兼容 `fontPackRoot`）、`fontPackAppVersion`、`preferredPackIds`、`defaultAssetUrl`、`defaultFontPackUrl` 与 `cacheTtlMs`（带 `fingerprint` 与 `epoch` 防 TOCTOU）；暴露 `readFontPackAsset(packId, packVersion, faceId, kind)`、`getFontPackStatus(themeId)` 与 `readThemeFontAssets(themeId, options)`。
+
+---
+
+## 5. Front Matter 与源码工具 (`/front-matter`, `/source`)
+
+- **`/front-matter`**：YAML Front Matter 标量解析与安全写回辅助（`front-matter-yaml`、`yaml-scalar`）。
+- **`/source`**：`markdown-fences`、`scroll-sync`、`studio-writeback`、`text-transforms` 等宿主无关编辑与回写纯函数。
