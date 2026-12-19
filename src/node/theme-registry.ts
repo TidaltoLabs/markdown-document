@@ -2,16 +2,20 @@
  * 统一文档主题与受校验字体包注册表（Node 运行时）：
  * 聚合 `@tidaltolabs/markdown-themes/node`（内置 15 主题 + 可选外挂本地主题目录）与
  * `@tidaltolabs/markdown-font-pack`（SHA-256 校验发现、WOFF2/TTF 字体面解析与 CSS URL 重写），
- * 消除 `morphdoc-server` 与 `MorphDoc/packages/application` 的双份维护。
+ * 消除无头渲染服务与桌面/Web 宿主的双份维护。
  */
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   discoverFontPacks,
   findInstalledFontPackFace,
   readInstalledFontPackAsset,
   resolveFontPackFaces,
+  type FontPackDiagnostic,
+  type FontPackFaceRequest,
+  type FontPackFaceResolution,
+  type FontPackRegistryResult,
   type InstalledFontPack,
   type InstalledFontPackFace
 } from "@tidaltolabs/markdown-font-pack";
@@ -114,14 +118,60 @@ export interface ResolveDocumentThemeBundleOptions {
   fontPackUrl?: ((matched: { pack: InstalledFontPack; face: InstalledFontPackFace }) => string) | undefined;
 }
 
+/** 主题嵌入式字体资产字节总大小默认上限（24 MiB，对齐 `MAXIMUM_DOCX_FONT_TOTAL_SOURCE_BYTES`） */
+export const DEFAULT_MAX_THEME_FONT_TOTAL_BYTES = 24 * 1024 * 1024;
+
+/** 供 DOCX 嵌入或离线打包消费的已解析字体资产（结构与 `DocxFontSource` 兼容，零反向依赖 `markdown-docx`） */
+export interface ResolvedThemeFontAsset {
+  family: string;
+  aliases: string[];
+  source: string;
+  weight: number;
+  style: "normal" | "italic";
+  license?: string | undefined;
+  content: Uint8Array;
+}
+
+/** 主题当前已应用的字体包条目摘要 */
+export interface AppliedFontPackFaceStatus {
+  family: string;
+  weight: number;
+  style: "normal" | "italic";
+  packId: string;
+  packVersion: string;
+  faceId: string;
+  webSha256: string;
+  docxSha256: string;
+}
+
+/** 指定主题的字体包生效状态与诊断信息 */
+export interface DocumentThemeFontPackStatus {
+  registryFingerprint: string;
+  appliedFaces: AppliedFontPackFaceStatus[];
+  diagnostics: FontPackDiagnostic[];
+}
+
+export interface ReadThemeFontAssetsOptions {
+  /** 允许的总字体字节上限（默认 24 MiB） */
+  maxTotalBytes?: number | undefined;
+}
+
 export interface DocumentThemeRegistryOptions {
+  /** 可选自定义内置主题根目录（用于 Electron 打包态或测试覆写，缺省使用 `@tidaltolabs/markdown-themes` 内置目录） */
+  bundledRoot?: string | undefined;
   /** 可选外挂本地主题目录（默认不扫描） */
   localThemesDir?: string | undefined;
   /** 外挂本地主题与内置主题 ID 冲突时是否允许覆盖，默认 false（发出警告并保留内置主题） */
   allowLocalOverride?: boolean | undefined;
-  /** 可选字体包安装根目录 */
+  /** 可选单个字体包安装根目录（向下兼容，将与 `fontPackRoots` 合并去重） */
   fontPackRoot?: string | undefined;
-  /** 可选共享字体资源根目录（用于解析 `theme-shared:` 引用） */
+  /** 可选多个字体包安装根目录（按顺序优先选择靠前根目录中的字体包） */
+  fontPackRoots?: readonly string[] | undefined;
+  /** 可选宿主应用 SemVer 版本号（透传给 `discoverFontPacks` 执行 `compatibility` 校验） */
+  fontPackAppVersion?: string | undefined;
+  /** 可选优先字体包 ID 列表（透传给 `resolveFontPackFaces`） */
+  preferredPackIds?: readonly string[] | undefined;
+  /** 可选共享字体资源根目录（用于解析 `theme-shared:` 引用；未传且 `bundledRoot/_shared` 存在时自动探测） */
   sharedAssetsRoot?: string | undefined;
   /** 可选默认主题 ID（默认 `"formal-report"`） */
   defaultThemeId?: string | undefined;
@@ -131,12 +181,30 @@ export interface DocumentThemeRegistryOptions {
   onWarning?: ((message: string) => void) | undefined;
   /** 可选额外 CSS 层（拼接在主题样式之后） */
   sharedPolishCss?: string | undefined;
+  /** 可选构造期默认主题静态资源 URL 生成器（未传单次覆写时仍可命中 `cssCache`） */
+  defaultAssetUrl?: ((themeId: string, assetPath: string) => string) | undefined;
+  /** 可选构造期默认字体包 Web URL 生成器（未传单次覆写时仍可命中 `cssCache`） */
+  defaultFontPackUrl?: ((matched: { pack: InstalledFontPack; face: InstalledFontPackFace }) => string) | undefined;
+  /** 可选主题列表缓存 TTL（毫秒；缺省不过期） */
+  cacheTtlMs?: number | undefined;
+  /** 可选字体包发现缓存 TTL（毫秒；缺省不过期） */
+  fontPackCacheTtlMs?: number | undefined;
+  /** 可选静态资源扩展名白名单（如 `.png`/`.woff2`/`.ttf`，用于防止暴露 `theme.json`/`.css`） */
+  allowedAssetExtensions?: ReadonlySet<string> | undefined;
 }
 
 interface MatchedFontPackFace {
   pack: InstalledFontPack;
   face: InstalledFontPackFace;
 }
+
+const EMPTY_FONT_PACK_REGISTRY: FontPackRegistryResult = {
+  packs: [],
+  diagnostics: [],
+  fingerprint: "empty"
+};
+
+const SHARED_THEME_ASSET_SCHEME = "theme-shared:";
 
 const DEFAULT_COVER_THEME_IDS = new Set([
   "formal-feasibility",
@@ -163,9 +231,20 @@ function encodeAssetPath(path: string): string {
     .join("/");
 }
 
-function createUrlBuilders(options: ResolveDocumentThemeBundleOptions = {}) {
+function createUrlBuilders(
+  options: ResolveDocumentThemeBundleOptions = {},
+  defaults: {
+    assetUrl?: ((themeId: string, assetPath: string) => string) | undefined;
+    fontPackUrl?: ((matched: MatchedFontPackFace) => string) | undefined;
+  } = {}
+) {
   const mode = options.assetMode ?? "loopback";
-  const defaultAssetUrl =
+  const usesExplicitOverride = Boolean(options.assetUrl || options.fontPackUrl);
+  const usesCustomDefault =
+    !options.assetUrl &&
+    !options.fontPackUrl &&
+    Boolean(defaults.assetUrl || defaults.fontPackUrl);
+  const builtInAssetUrl =
     mode === "public"
       ? (() => {
           const prefix: PublicApiAssetPrefix = options.apiPrefix === "/api" ? "/api" : "/api/v1";
@@ -177,7 +256,7 @@ function createUrlBuilders(options: ResolveDocumentThemeBundleOptions = {}) {
             ? `/renderer/assets/shared/${encodeAssetPath(assetPath)}`
             : `/renderer/assets/themes/${encodeURIComponent(themeId)}/${encodeAssetPath(assetPath)}`;
 
-  const defaultFontPackUrl =
+  const builtInFontPackUrl =
     mode === "public"
       ? (() => {
           const prefix: PublicApiAssetPrefix = options.apiPrefix === "/api" ? "/api" : "/api/v1";
@@ -191,10 +270,15 @@ function createUrlBuilders(options: ResolveDocumentThemeBundleOptions = {}) {
           `/${encodeURIComponent(matched.pack.version)}` +
           `/${encodeURIComponent(matched.face.id)}/web?v=${encodeURIComponent(matched.face.web.sha256)}`;
 
+  const basePrefix =
+    mode === "public"
+      ? `public:${options.apiPrefix === "/api" ? "/api" : "/api/v1"}`
+      : "loopback";
   return {
-    cacheKeyPrefix: mode === "public" ? `public:${options.apiPrefix ?? "/api/v1"}` : "loopback",
-    assetUrl: options.assetUrl ?? defaultAssetUrl,
-    fontPackUrl: options.fontPackUrl ?? defaultFontPackUrl
+    cacheKeyPrefix: usesCustomDefault ? `default:${basePrefix}` : basePrefix,
+    canCache: !usesExplicitOverride,
+    assetUrl: options.assetUrl ?? defaults.assetUrl ?? builtInAssetUrl,
+    fontPackUrl: options.fontPackUrl ?? defaults.fontPackUrl ?? builtInFontPackUrl
   };
 }
 
@@ -285,95 +369,226 @@ function toSummary(rec: DocumentThemeRecord): DocumentThemeSummary {
 }
 
 /**
- * 统一文档主题与字体包注册表实例（供 `morphdoc-server` 与 `MorphDoc` 桌面/Web 共用）。
+ * 统一文档主题与字体包注册表实例（供无头渲染服务与桌面/Web 宿主共用）。
  */
 export class DocumentThemeRegistry {
   private readonly defaultThemeId: string;
+  private readonly bundledRoot?: string | undefined;
   private readonly localThemesDir?: string | undefined;
   private readonly allowLocalOverride: boolean;
-  private readonly fontPackRoot?: string | undefined;
+  private readonly fontPackRoots: readonly string[];
+  private readonly fontPackAppVersion?: string | undefined;
+  private readonly preferredPackIds?: readonly string[] | undefined;
   private readonly sharedAssetsRoot?: string | undefined;
   private readonly extraCodeFontFaces: readonly ThemeFontFaceDeclaration[];
   private readonly onWarning?: ((message: string) => void) | undefined;
   private readonly sharedPolishCss: string;
+  private readonly defaultAssetUrl?: ((themeId: string, assetPath: string) => string) | undefined;
+  private readonly defaultFontPackUrl?: ((matched: MatchedFontPackFace) => string) | undefined;
+  private readonly cacheTtlMs?: number | undefined;
+  private readonly fontPackCacheTtlMs?: number | undefined;
+  private readonly allowedAssetExtensions?: ReadonlySet<string> | undefined;
   private recordsPromise?: Promise<DocumentThemeRecord[]> | undefined;
-  private fontPacksPromise?: Promise<InstalledFontPack[]> | undefined;
+  private recordsFetchedAt = 0;
+  private recordsEpoch = 0;
+  private fontPackRegistryPromise?: Promise<FontPackRegistryResult> | undefined;
+  private fontPackRegistryFetchedAt = 0;
+  private fontPackEpoch = 0;
+  private lastFontPackFingerprint = "";
+  private readonly reportedDiagnostics = new Set<string>();
   private readonly sharedFontCssCache = new Map<string, Promise<string>>();
   private readonly cssCache = new Map<string, string>();
 
   constructor(options: DocumentThemeRegistryOptions = {}) {
     this.defaultThemeId = options.defaultThemeId ?? "formal-report";
+    this.bundledRoot = options.bundledRoot?.trim() || undefined;
     this.localThemesDir = options.localThemesDir;
     this.allowLocalOverride = options.allowLocalOverride ?? false;
-    this.fontPackRoot = options.fontPackRoot;
-    this.sharedAssetsRoot = options.sharedAssetsRoot;
+    const roots: string[] = [];
+    const seenRoots = new Set<string>();
+    for (const candidate of [
+      ...(options.fontPackRoots ?? []),
+      ...(options.fontPackRoot ? [options.fontPackRoot] : [])
+    ]) {
+      const trimmed = candidate.trim();
+      if (!trimmed) continue;
+      const normalized = resolve(trimmed);
+      if (!seenRoots.has(normalized)) {
+        seenRoots.add(normalized);
+        roots.push(normalized);
+      }
+    }
+    this.fontPackRoots = roots;
+    this.fontPackAppVersion = options.fontPackAppVersion;
+    this.preferredPackIds = options.preferredPackIds;
+    if (options.sharedAssetsRoot) {
+      this.sharedAssetsRoot = options.sharedAssetsRoot;
+    } else if (this.bundledRoot) {
+      const inferredShared = join(this.bundledRoot, SHARED_THEME_ASSET_ID);
+      if (existsSync(inferredShared)) {
+        try {
+          if (statSync(inferredShared).isDirectory()) {
+            this.sharedAssetsRoot = inferredShared;
+          }
+        } catch {
+          // 忽略不可访问的探测路径
+        }
+      }
+    }
     this.extraCodeFontFaces = options.extraCodeFontFaces ?? [];
     this.onWarning = options.onWarning;
     this.sharedPolishCss = options.sharedPolishCss ?? "";
+    this.defaultAssetUrl = options.defaultAssetUrl;
+    this.defaultFontPackUrl = options.defaultFontPackUrl;
+    this.cacheTtlMs = options.cacheTtlMs;
+    this.fontPackCacheTtlMs = options.fontPackCacheTtlMs;
+    this.allowedAssetExtensions = options.allowedAssetExtensions
+      ? new Set([...options.allowedAssetExtensions].map((ext) => ext.toLowerCase()))
+      : undefined;
+  }
+
+  private emitDiagnosticWarnings(diagnostics: readonly FontPackDiagnostic[]): void {
+    for (const diag of diagnostics) {
+      if (diag.severity !== "error" && diag.severity !== "warning") {
+        continue;
+      }
+      const target = diag.packId
+        ? `${diag.packId}${diag.packVersion ? `@${diag.packVersion}` : ""}`
+        : diag.root ?? "font-pack";
+      const key = `${diag.code}:${target}:${diag.faceId ?? ""}:${diag.message}`;
+      if (this.reportedDiagnostics.has(key)) {
+        continue;
+      }
+      if (this.reportedDiagnostics.size >= 500) {
+        const oldest = this.reportedDiagnostics.values().next().value;
+        if (oldest !== undefined) {
+          this.reportedDiagnostics.delete(oldest);
+        }
+      }
+      this.reportedDiagnostics.add(key);
+      this.onWarning?.(`已忽略字体包 ${target}（${diag.code}）：${diag.message}`);
+    }
+  }
+
+  private async ensureFontPackRegistry(): Promise<FontPackRegistryResult> {
+    if (this.fontPackRoots.length === 0) {
+      return EMPTY_FONT_PACK_REGISTRY;
+    }
+    const now = Date.now();
+    const expired =
+      this.fontPackCacheTtlMs !== undefined &&
+      this.fontPackRegistryPromise !== undefined &&
+      now - this.fontPackRegistryFetchedAt >= this.fontPackCacheTtlMs;
+    if (!this.fontPackRegistryPromise || expired) {
+      const epoch = ++this.fontPackEpoch;
+      const pending = (async () => {
+        const result = await discoverFontPacks({
+          roots: this.fontPackRoots,
+          ...(this.fontPackAppVersion ? { appVersion: this.fontPackAppVersion } : {})
+        });
+        if (this.fontPackEpoch === epoch) {
+          this.fontPackRegistryFetchedAt = Date.now();
+          this.emitDiagnosticWarnings(result.diagnostics);
+          if (this.lastFontPackFingerprint && this.lastFontPackFingerprint !== result.fingerprint) {
+            this.cssCache.clear();
+            this.sharedFontCssCache.clear();
+          }
+          this.lastFontPackFingerprint = result.fingerprint;
+        }
+        return result;
+      })().catch((error) => {
+        if (this.fontPackRegistryPromise === pending) {
+          this.fontPackRegistryPromise = undefined;
+        }
+        throw error;
+      });
+      this.fontPackRegistryFetchedAt = now;
+      this.fontPackRegistryPromise = pending;
+    }
+    return this.fontPackRegistryPromise;
   }
 
   private async ensureFontPacks(): Promise<InstalledFontPack[]> {
-    if (!this.fontPackRoot) {
-      return [];
-    }
-    if (!this.fontPacksPromise) {
-      this.fontPacksPromise = (async () => {
-        const result = await discoverFontPacks({ roots: [this.fontPackRoot!] });
-        for (const diag of result.diagnostics) {
-          if (diag.severity === "error" || diag.severity === "warning") {
-            const target = diag.packId
-              ? `${diag.packId}${diag.packVersion ? `@${diag.packVersion}` : ""}`
-              : diag.root ?? "font-pack";
-            this.onWarning?.(`已忽略字体包 ${target}（${diag.code}）：${diag.message}`);
-          }
-        }
-        return result.packs;
-      })().catch((error) => {
-        this.fontPacksPromise = undefined;
-        throw error;
-      });
-    }
-    return this.fontPacksPromise;
+    return (await this.ensureFontPackRegistry()).packs;
   }
 
-  private async matchFontPackFaces(
-    faces: readonly ThemeFontFaceDeclaration[]
-  ): Promise<Map<ThemeFontFaceDeclaration, MatchedFontPackFace>> {
-    const matched = new Map<ThemeFontFaceDeclaration, MatchedFontPackFace>();
-    if (faces.length === 0 || !this.fontPackRoot) {
-      return matched;
+  private matchFontPackFacesFromRegistry(
+    faces: readonly ThemeFontFaceDeclaration[],
+    registry: FontPackRegistryResult
+  ): {
+    registry: FontPackRegistryResult;
+    resolution: FontPackFaceResolution;
+    matches: Map<ThemeFontFaceDeclaration, MatchedFontPackFace>;
+  } {
+    const matches = new Map<ThemeFontFaceDeclaration, MatchedFontPackFace>();
+    if (faces.length === 0 || registry.packs.length === 0) {
+      return {
+        registry,
+        resolution: { resolved: [], unmatched: [], diagnostics: [] },
+        matches
+      };
     }
-    const packs = await this.ensureFontPacks();
-    if (packs.length === 0) {
-      return matched;
-    }
-    const requests = faces.map((face) => ({
+    const requests: FontPackFaceRequest[] = faces.map((face) => ({
       family: face.family,
       aliases: face.aliases as readonly string[] | undefined,
       weight: face.weight ?? 400,
       style: face.style ?? "normal"
     }));
-    const resolution = resolveFontPackFaces(requests, packs);
+    const resolution = resolveFontPackFaces(
+      requests,
+      registry.packs,
+      this.preferredPackIds ? { preferredPackIds: this.preferredPackIds } : undefined
+    );
     for (const hit of resolution.resolved) {
-      const idx = requests.findIndex(
-        (req) => req.family === hit.request.family && req.weight === hit.request.weight && req.style === hit.request.style && req.aliases === hit.request.aliases
-      );
+      // resolver 原样透传 request 对象引用，用 indexOf 避免同族同重重复声明时错配
+      const idx = requests.indexOf(hit.request);
       const sourceFace = idx >= 0 ? faces[idx] : undefined;
-      if (sourceFace && !matched.has(sourceFace)) {
-        matched.set(sourceFace, { pack: hit.pack, face: hit.face });
+      if (sourceFace && !matches.has(sourceFace)) {
+        matches.set(sourceFace, { pack: hit.pack, face: hit.face });
       }
     }
-    return matched;
+    return { registry, resolution, matches };
+  }
+
+  private async resolveThemeFontPackState(faces: readonly ThemeFontFaceDeclaration[]): Promise<{
+    registry: FontPackRegistryResult;
+    resolution: FontPackFaceResolution;
+    matches: Map<ThemeFontFaceDeclaration, MatchedFontPackFace>;
+  }> {
+    const registry = await this.ensureFontPackRegistry();
+    return this.matchFontPackFacesFromRegistry(faces, registry);
   }
 
   private async loadAllRecords(): Promise<DocumentThemeRecord[]> {
-    const builtinRoot = getBuiltinThemesRoot();
-    const bundled = await Promise.all(
-      BUILTIN_THEME_IDS.map((id) => {
-        const dirName = BUILTIN_DIR_ALIASES[id] ?? id;
-        return readThemeRecord(join(builtinRoot, dirName), id, "bundled");
-      })
-    );
+    const builtinRoot = this.bundledRoot ?? getBuiltinThemesRoot();
+    let bundled: DocumentThemeRecord[];
+    if (this.bundledRoot) {
+      const entries = (await readdir(builtinRoot, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith("_"))
+        .map((entry) => entry.name)
+        .sort();
+      bundled = [];
+      const seenBundledIds = new Set<string>();
+      for (const dirName of entries) {
+        const themeDir = join(builtinRoot, dirName);
+        if (!existsSync(join(themeDir, "theme.json"))) {
+          continue;
+        }
+        const rec = await readThemeRecord(themeDir, undefined, "bundled");
+        if (seenBundledIds.has(rec.manifest.id)) {
+          this.onWarning?.(`自定义内置主题目录存在重复主题 ID：${rec.manifest.id}（目录：${dirName}）`);
+        }
+        seenBundledIds.add(rec.manifest.id);
+        bundled.push(rec);
+      }
+    } else {
+      bundled = await Promise.all(
+        BUILTIN_THEME_IDS.map((id) => {
+          const dirName = BUILTIN_DIR_ALIASES[id] ?? id;
+          return readThemeRecord(join(builtinRoot, dirName), id, "bundled");
+        })
+      );
+    }
 
     const recordMap = new Map<string, DocumentThemeRecord>(bundled.map((r) => [r.manifest.id, r]));
 
@@ -387,7 +602,7 @@ export class DocumentThemeRegistry {
         const rawDir = resolve(trustedRoot, entry.name);
         try {
           const actualDir = await realpath(rawDir);
-          if (!isInsideDirectory(trustedRoot, actualDir)) {
+          if (actualDir === trustedRoot || !isInsideDirectory(trustedRoot, actualDir)) {
             this.onWarning?.(`已拦截越界本地主题符号链接：${entry.name}`);
             continue;
           }
@@ -412,11 +627,32 @@ export class DocumentThemeRegistry {
   }
 
   private async ensureRecords(): Promise<DocumentThemeRecord[]> {
-    if (!this.recordsPromise) {
-      this.recordsPromise = this.loadAllRecords().catch((err) => {
-        this.recordsPromise = undefined;
-        throw err;
-      });
+    const now = Date.now();
+    const expired =
+      this.cacheTtlMs !== undefined &&
+      this.recordsPromise !== undefined &&
+      now - this.recordsFetchedAt >= this.cacheTtlMs;
+    if (!this.recordsPromise || expired) {
+      if (expired) {
+        this.cssCache.clear();
+        this.sharedFontCssCache.clear();
+      }
+      const epoch = ++this.recordsEpoch;
+      const pending = this.loadAllRecords()
+        .then((records) => {
+          if (this.recordsEpoch === epoch) {
+            this.recordsFetchedAt = Date.now();
+          }
+          return records;
+        })
+        .catch((err) => {
+          if (this.recordsPromise === pending) {
+            this.recordsPromise = undefined;
+          }
+          throw err;
+        });
+      this.recordsFetchedAt = now;
+      this.recordsPromise = pending;
     }
     return this.recordsPromise;
   }
@@ -426,7 +662,7 @@ export class DocumentThemeRegistry {
     assetUrl: (themeId: string, assetPath: string) => string,
     useCache: boolean
   ): Promise<string> {
-    if (!this.sharedAssetsRoot) {
+    if (!this.sharedAssetsRoot || !existsSync(join(this.sharedAssetsRoot, SHARED_FONT_CSS_PATH))) {
       return "";
     }
     const compute = async () => {
@@ -479,9 +715,14 @@ export class DocumentThemeRegistry {
     options: ResolveDocumentThemeBundleOptions = {}
   ): Promise<ResolvedDocumentThemeBundle> {
     const rec = await this.getTheme(themeId);
-    const { cacheKeyPrefix, assetUrl, fontPackUrl } = createUrlBuilders(options);
-    const canCache = !options.assetUrl && !options.fontPackUrl;
-    const cacheKey = `${cacheKeyPrefix}:${rec.manifest.id}`;
+    const registryState = await this.ensureFontPackRegistry();
+    const recEpochAtStart = this.recordsEpoch;
+    const fpEpochAtStart = this.fontPackEpoch;
+    const { cacheKeyPrefix, canCache, assetUrl, fontPackUrl } = createUrlBuilders(options, {
+      assetUrl: this.defaultAssetUrl,
+      fontPackUrl: this.defaultFontPackUrl
+    });
+    const cacheKey = `${cacheKeyPrefix}:${registryState.fingerprint}:${rec.manifest.id}`;
     if (canCache) {
       const cached = this.cssCache.get(cacheKey);
       if (cached !== undefined) {
@@ -511,17 +752,18 @@ export class DocumentThemeRegistry {
         : "";
 
     const themeFonts = rec.manifest.docxFonts?.faces ?? rec.manifest.docx?.fonts ?? [];
-    const matchedFonts = await this.matchFontPackFaces([
-      ...themeFonts,
-      ...this.extraCodeFontFaces
-    ]);
+    // 直接复用同一次打包起点取得的字体包快照，避免异步读 CSS 期间 TTL 过期引发 TOCTOU 错配
+    const { matches: matchedFonts } = this.matchFontPackFacesFromRegistry(
+      [...themeFonts, ...this.extraCodeFontFaces],
+      registryState
+    );
     const fontPackCss = createFontPackCss(matchedFonts, fontPackUrl);
 
     const css = [sharedFontCss, ...themeLayers, fontPackCss, this.sharedPolishCss]
       .filter((part) => Boolean(part && part.trim()))
       .join("\n");
 
-    if (canCache) {
+    if (canCache && this.recordsEpoch === recEpochAtStart && this.fontPackEpoch === fpEpochAtStart) {
       this.cssCache.set(cacheKey, css);
     }
     return { summary: toSummary(rec), css };
@@ -540,6 +782,12 @@ export class DocumentThemeRegistry {
     if (!normalized) {
       throw new DocumentThemeAssetForbiddenError("主题资源路径不能为空");
     }
+    if (this.allowedAssetExtensions) {
+      const ext = extname(normalized).toLowerCase();
+      if (!ext || !this.allowedAssetExtensions.has(ext)) {
+        throw new DocumentThemeAssetForbiddenError("不支持的主题资源类型");
+      }
+    }
     let rootDir: string;
     if (themeId === SHARED_THEME_ASSET_ID) {
       if (!this.sharedAssetsRoot) {
@@ -550,8 +798,19 @@ export class DocumentThemeRegistry {
       rootDir = (await this.getTheme(themeId)).directory;
     }
     try {
+      // 先解析真实路径再二次校验扩展名白名单，彻底封堵同目录 `bg.png -> theme.json` 符号链接绕过
+      const resolvedPath = await resolveThemeFile(rootDir, normalized);
+      if (this.allowedAssetExtensions) {
+        const realExt = extname(resolvedPath).toLowerCase();
+        if (!realExt || !this.allowedAssetExtensions.has(realExt)) {
+          throw new DocumentThemeAssetForbiddenError("不支持的主题资源类型");
+        }
+      }
       return await readThemeAsset(rootDir, normalized);
     } catch (err) {
+      if (err instanceof DocumentThemeAssetForbiddenError) {
+        throw err;
+      }
       const code = (err as NodeJS.ErrnoException).code;
       if (code === "ENOENT" || code === "ENOTDIR") {
         throw new DocumentThemeAssetNotFoundError("主题资源不存在");
@@ -567,27 +826,177 @@ export class DocumentThemeRegistry {
     return this.ensureFontPacks();
   }
 
-  async readFontPackWebAsset(
+  /** 读取受校验字体包的 Web（WOFF2）或 DOCX（TrueType）资产 */
+  async readFontPackAsset(
     packId: string,
     packVersion: string,
-    faceId: string
+    faceId: string,
+    kind: "web" | "docx"
   ): Promise<{ content: Uint8Array; contentType: string; sha256: string }> {
     const packs = await this.ensureFontPacks();
     const matched = findInstalledFontPackFace(packs, packId, packVersion, faceId);
     if (!matched) {
       throw new DocumentThemeAssetNotFoundError("未找到指定的字体包资源");
     }
-    const content = await readInstalledFontPackAsset(matched.face.web);
+    const asset = kind === "docx" ? matched.face.docx : matched.face.web;
+    let content: Uint8Array;
+    try {
+      content = await readInstalledFontPackAsset(asset);
+    } catch {
+      throw new DocumentThemeAssetNotFoundError(
+        `字体包资产缺失或校验失败：${packId}@${packVersion}/${faceId}`
+      );
+    }
+    const fallbackMime = kind === "docx" ? "font/ttf" : "font/woff2";
+    const detectedMime = getThemeAssetContentType(asset.path || (kind === "docx" ? "font.ttf" : "font.woff2"));
     return {
       content,
-      contentType: getThemeAssetContentType(matched.face.web.path || "font.woff2"),
-      sha256: matched.face.web.sha256
+      contentType: detectedMime === "application/octet-stream" ? fallbackMime : detectedMime,
+      sha256: asset.sha256
     };
   }
 
+  async readFontPackWebAsset(
+    packId: string,
+    packVersion: string,
+    faceId: string
+  ): Promise<{ content: Uint8Array; contentType: string; sha256: string }> {
+    return this.readFontPackAsset(packId, packVersion, faceId, "web");
+  }
+
+  /** 查询指定主题当前的字体包应用状态与诊断详情 */
+  async getFontPackStatus(themeId?: string): Promise<DocumentThemeFontPackStatus> {
+    const rec = await this.getTheme(themeId);
+    const declaredFaces = rec.manifest.docxFonts?.faces ?? rec.manifest.docx?.fonts ?? [];
+    const { registry, resolution } = await this.resolveThemeFontPackState([
+      ...declaredFaces,
+      ...this.extraCodeFontFaces
+    ]);
+    return {
+      registryFingerprint: registry.fingerprint,
+      appliedFaces: resolution.resolved.map((match) => ({
+        family: match.request.family,
+        weight: match.request.weight,
+        style: match.request.style,
+        packId: match.pack.id,
+        packVersion: match.pack.version,
+        faceId: match.face.id,
+        webSha256: match.face.web.sha256,
+        docxSha256: match.face.docx.sha256
+      })),
+      diagnostics: [...registry.diagnostics, ...resolution.diagnostics]
+    };
+  }
+
+  /** 解析并读取主题嵌入式字体字节（合并字体包 TrueType 覆盖、拦截本地主题越权共享字体并校验总体积上限） */
+  async readThemeFontAssets(
+    themeId?: string,
+    options: ReadThemeFontAssetsOptions = {}
+  ): Promise<ResolvedThemeFontAsset[]> {
+    const rec = await this.getTheme(themeId);
+    const declaredFaces = rec.manifest.docxFonts?.faces ?? rec.manifest.docx?.fonts ?? [];
+    const candidateFaces = [...declaredFaces, ...this.extraCodeFontFaces];
+    if (candidateFaces.length === 0) {
+      return [];
+    }
+    const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_THEME_FONT_TOTAL_BYTES;
+    const uniqueCandidates: ThemeFontFaceDeclaration[] = [];
+    const seenRefs = new Set<ThemeFontFaceDeclaration>();
+    for (const face of [...declaredFaces, ...this.extraCodeFontFaces]) {
+      if (!seenRefs.has(face)) {
+        seenRefs.add(face);
+        uniqueCandidates.push(face);
+      }
+    }
+    const { matches } = await this.resolveThemeFontPackState(uniqueCandidates);
+    const declaredSet = new Set(declaredFaces);
+    const activeFaces = uniqueCandidates.filter((face) => declaredSet.has(face) || matches.has(face));
+    if (activeFaces.length === 0) {
+      return [];
+    }
+
+    // 串行检查文件体积并累计 totalBytes，超限立即中断，避免先全量读入内存导致 OOM
+    const fonts: ResolvedThemeFontAsset[] = [];
+    let totalBytes = 0;
+    for (const face of activeFaces) {
+      const matched = matches.get(face);
+      if (matched) {
+        totalBytes += matched.face.docx.bytes;
+        if (totalBytes > maxTotalBytes) {
+          throw new DocumentThemeAssetForbiddenError("DOCX 嵌入式字体资源总大小超出限制");
+        }
+        let bytes: Uint8Array;
+        try {
+          bytes = await readInstalledFontPackAsset(matched.face.docx);
+        } catch {
+          throw new DocumentThemeAssetNotFoundError(
+            `字体包 DOCX 资产缺失或校验失败：${matched.pack.id}@${matched.pack.version}/${matched.face.id}`
+          );
+        }
+        fonts.push({
+          family: face.family,
+          aliases: [...new Set([...(face.aliases ?? []), ...matched.face.targets])],
+          source: `font-pack:${matched.pack.id}/${matched.pack.version}/${matched.face.id}/docx`,
+          weight: face.weight ?? 400,
+          style: face.style ?? "normal",
+          license: matched.pack.license,
+          content: bytes
+        });
+        continue;
+      }
+      const isShared = face.source.startsWith(SHARED_THEME_ASSET_SCHEME);
+      if (isShared && rec.source !== "bundled") {
+        throw new DocumentThemeAssetForbiddenError("本地主题禁止引用内置共享字体资产");
+      }
+      const targetRoot = isShared ? this.sharedAssetsRoot : rec.directory;
+      const targetRel = isShared ? face.source.slice(SHARED_THEME_ASSET_SCHEME.length) : face.source;
+      if (!targetRoot) {
+        throw new DocumentThemeAssetNotFoundError("未配置共享字体资源根目录");
+      }
+      let safePath: string;
+      try {
+        safePath = await resolveThemeFile(targetRoot, targetRel);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === "ENOENT" || code === "ENOTDIR") {
+          throw new DocumentThemeAssetNotFoundError(`DOCX 字体资源无效或缺失：${face.source}`);
+        }
+        throw new DocumentThemeAssetForbiddenError(err instanceof Error ? err.message : "字体路径非法");
+      }
+      const fileStat = await stat(safePath);
+      totalBytes += fileStat.size;
+      if (totalBytes > maxTotalBytes) {
+        throw new DocumentThemeAssetForbiddenError("DOCX 嵌入式字体资源总大小超出限制");
+      }
+      const asset = await this.readThemeStaticAsset(
+        isShared ? SHARED_THEME_ASSET_ID : rec.manifest.id,
+        targetRel
+      );
+      if (!asset.contentType.startsWith("font/")) {
+        throw new DocumentThemeAssetNotFoundError(`DOCX 字体资源无效或缺失：${face.source}`);
+      }
+      fonts.push({
+        family: face.family,
+        aliases: [...(face.aliases ?? [])],
+        source: face.source,
+        weight: face.weight ?? 400,
+        style: face.style ?? "normal",
+        ...(face.license ? { license: face.license } : {}),
+        content: new Uint8Array(asset.content)
+      });
+    }
+    return fonts;
+  }
+
   invalidateCaches(): void {
+    this.recordsEpoch += 1;
+    this.fontPackEpoch += 1;
     this.recordsPromise = undefined;
-    this.fontPacksPromise = undefined;
+    this.recordsFetchedAt = 0;
+    this.fontPackRegistryPromise = undefined;
+    this.fontPackRegistryFetchedAt = 0;
+    this.lastFontPackFingerprint = "";
+    this.reportedDiagnostics.clear();
     this.sharedFontCssCache.clear();
     this.cssCache.clear();
   }

@@ -12,6 +12,7 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { extractMarkdownImageSources } from "../renderer/render-markdown.js";
 
 export const MAXIMUM_IMAGE_COUNT = 50;
@@ -41,6 +42,24 @@ export interface RemoteImagePolicy {
   allowlist: RemoteImageAllowlist;
   allowPrivateIp: boolean;
   timeoutMs: number;
+  /** 是否放行 RFC 2544 基准网段 `198.18.0.0/15`（默认 `false` 严守 SSRF 防线；桌面端可显式开启兼容代理 Fake-IP） */
+  allowProxyBenchmarkRange?: boolean | undefined;
+}
+
+export interface ResolveImagesOptions {
+  /** 单次调用取消信号 */
+  signal?: AbortSignal | undefined;
+  /** 按次覆写受控本地图片根目录（单实例跨文档切换时保留 `remoteCache`） */
+  localRoot?: string | undefined;
+  /** 是否允许读取 `file://`、绝对路径与 `../` 越界相对路径（默认 `false`；仅桌面离线端显式开启） */
+  allowUnrestrictedLocalFiles?: boolean | undefined;
+  /** 可选自定义本地图片加载端口（仍会统一经过大小、魔数与 SVG 安全审查） */
+  localLoader?:
+    | ((
+        source: string,
+        ctx: { localRoot?: string | undefined; signal?: AbortSignal | undefined }
+      ) => Promise<LoadedImage>)
+    | undefined;
 }
 
 export interface ImageResolutionResult {
@@ -166,7 +185,7 @@ export function assertSafeSvgMarkup(svg: string): void {
 }
 
 /** 判断 IPv4 地址是否属于私网、回环、保留或链路本地段 */
-export function isPrivateIpv4(address: string): boolean {
+export function isPrivateIpv4(address: string, allowProxyBenchmarkRange = false): boolean {
   const parts = address.split(".").map(Number);
   const [first, second, third] = parts;
   if (
@@ -187,7 +206,7 @@ export function isPrivateIpv4(address: string): boolean {
     (first === 172 && second >= 16 && second <= 31) ||
     (first === 192 && second === 0 && (third === 0 || third === 2)) ||
     (first === 192 && second === 168) ||
-    (first === 198 && (second === 18 || second === 19)) ||
+    (!allowProxyBenchmarkRange && first === 198 && (second === 18 || second === 19)) ||
     (first === 198 && second === 51 && third === 100) ||
     (first === 203 && second === 0 && third === 113) ||
     first >= 224
@@ -195,10 +214,10 @@ export function isPrivateIpv4(address: string): boolean {
 }
 
 /** 判断 IPv4 / IPv6 地址是否属于非公网地址（含方括号、Zone ID 与 IPv4-mapped/NAT64/6to4） */
-export function isPrivateIpAddress(address: string): boolean {
+export function isPrivateIpAddress(address: string, allowProxyBenchmarkRange = false): boolean {
   const normalized = stripIpHostFormatting(address).toLowerCase();
   if (isIP(normalized) === 4) {
-    return isPrivateIpv4(normalized);
+    return isPrivateIpv4(normalized, allowProxyBenchmarkRange);
   }
   const groups = parseIpv6Groups(normalized);
   if (!groups) {
@@ -234,19 +253,19 @@ export function isPrivateIpAddress(address: string): boolean {
     (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && (g5 === 0xffff || g5 === 0)) ||
     (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0)
   ) {
-    return isPrivateIpv4(ipv4FromTail);
+    return isPrivateIpv4(ipv4FromTail, allowProxyBenchmarkRange);
   }
   // NAT64 (64:ff9b::/96) 与本地使用 NAT64 (64:ff9b:1::/48)
   if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001) {
     return true;
   }
   if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
-    return isPrivateIpv4(ipv4FromTail);
+    return isPrivateIpv4(ipv4FromTail, allowProxyBenchmarkRange);
   }
   // 6to4 (2002::/16)
   if (g0 === 0x2002) {
     const ipv4From6to4 = `${(g1 >> 8) & 0xff}.${g1 & 0xff}.${(g2 >> 8) & 0xff}.${g2 & 0xff}`;
-    return isPrivateIpv4(ipv4From6to4);
+    return isPrivateIpv4(ipv4From6to4, allowProxyBenchmarkRange);
   }
 
   return false;
@@ -374,6 +393,61 @@ function isInsideRoot(root: string, target: string): boolean {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 }
 
+function validateLoadedImage(image: LoadedImage): LoadedImage {
+  const buf = Buffer.isBuffer(image.content) ? image.content : Buffer.from(image.content);
+  if (buf.length <= 0 || buf.length > MAXIMUM_IMAGE_BYTES) {
+    throw new Error("本地图片大小超限或为空");
+  }
+  // 无论来源是受控目录、非受限桌面文件还是自定义 localLoader，均强制通过二进制魔数与 SVG 安全审查
+  return {
+    content: buf,
+    contentType: detectImageContentType(buf)
+  };
+}
+
+function decodeUnrestrictedLocalPath(source: string): string {
+  const pathOnly = source.split(/[?#]/u, 1)[0] ?? "";
+  if (/^file:\/\//iu.test(pathOnly)) {
+    const converted = fileURLToPath(pathOnly);
+    if (!converted || converted.includes("\0")) {
+      throw new Error("本地图片 file:// 路径无效");
+    }
+    return converted;
+  }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathOnly);
+  } catch {
+    throw new Error("图片路径 URL 编码无效");
+  }
+  if (!decoded || decoded.includes("\0")) {
+    throw new Error("本地图片路径为空或包含非法空字节");
+  }
+  return decoded;
+}
+
+async function readUnrestrictedLocalImage(source: string, localRoot?: string): Promise<LoadedImage> {
+  const rawPath = decodeUnrestrictedLocalPath(source);
+  const isWinAbs = /^[a-z]:[\\/]/iu.test(rawPath);
+  const targetPath =
+    isAbsolute(rawPath) || isWinAbs
+      ? rawPath
+      : localRoot
+        ? resolve(localRoot, rawPath)
+        : (() => {
+            throw new Error("解析相对本地图片路径必须提供 localRoot");
+          })();
+  const fileStat = await stat(targetPath);
+  if (!fileStat.isFile()) {
+    throw new Error("本地图片路径不是有效文件");
+  }
+  if (fileStat.size <= 0 || fileStat.size > MAXIMUM_IMAGE_BYTES) {
+    throw new Error("本地图片大小超限或为空");
+  }
+  const content = await readFile(targetPath);
+  return validateLoadedImage({ content, contentType: "" });
+}
+
 async function readLocalImageSafely(localRoot: string, normalizedPath: string): Promise<LoadedImage> {
   const trustedRoot = await realpath(localRoot);
   const actualPath = await realpath(resolve(trustedRoot, normalizedPath));
@@ -388,10 +462,50 @@ async function readLocalImageSafely(localRoot: string, normalizedPath: string): 
     throw new Error("本地图片大小超限或为空");
   }
   const content = await readFile(actualPath);
-  return {
-    content,
-    contentType: detectImageContentType(content)
-  };
+  return validateLoadedImage({ content, contentType: "" });
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) {
+    return promise;
+  }
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new Error("操作已取消"));
+  }
+  return new Promise<T>((resolvePromise, rejectPromise) => {
+    const onAbort = () => {
+      rejectPromise(signal.reason ?? new Error("操作已取消"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolvePromise(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        rejectPromise(err);
+      }
+    );
+  });
+}
+
+function isAbortSignalLike(value: unknown): value is AbortSignal {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as AbortSignal).aborted === "boolean" &&
+    typeof (value as AbortSignal).addEventListener === "function"
+  );
+}
+
+function throwIfSignalAborted(signal?: AbortSignal): void {
+  if (!signal) return;
+  if (typeof signal.throwIfAborted === "function") {
+    signal.throwIfAborted();
+  } else if (signal.aborted) {
+    throw signal.reason ?? new Error("操作已取消");
+  }
 }
 
 async function assertAllowedRemoteTarget(
@@ -405,18 +519,19 @@ async function assertAllowedRemoteTarget(
   if (policy.allowPrivateIp) {
     return null;
   }
+  const allowBench = policy.allowProxyBenchmarkRange === true;
   const hostname = stripIpHostFormatting(url.hostname).toLowerCase();
   if (hostname === "localhost" || hostname.endsWith(".localhost")) {
     throw new Error("禁止抓取本地回环地址图片");
   }
   if (isIP(hostname)) {
-    if (isPrivateIpAddress(hostname)) {
+    if (isPrivateIpAddress(hostname, allowBench)) {
       throw new Error("图片地址指向非公网 IP");
     }
     return [{ address: hostname, family: isIP(hostname) }];
   }
   const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
-  if (addresses.length === 0 || addresses.some(({ address }) => isPrivateIpAddress(address))) {
+  if (addresses.length === 0 || addresses.some(({ address }) => isPrivateIpAddress(address, allowBench))) {
     throw new Error("图片域名解析到非公网 IP");
   }
   return addresses;
@@ -536,7 +651,7 @@ export async function downloadRemoteImage(
   fetcher: typeof fetch = fetch,
   dnsLookup: typeof lookup = lookup,
   outerSignal?: AbortSignal,
-  userAgent = "markdown-document-node/0.8.0"
+  userAgent = "markdown-document-node/0.8.1"
 ): Promise<LoadedImage> {
   outerSignal?.throwIfAborted();
   const controller = new AbortController();
@@ -695,15 +810,19 @@ function imageToDataUrl(image: LoadedImage): string {
 }
 
 /**
- * 创建统一安全图片解析器（供 `morphdoc-server` 与 `MorphDoc` 桌面/Web 共享）。
+ * 创建统一安全图片解析器（供无头渲染服务与桌面/Web 宿主共享）。
  * 默认禁用远程抓取与本地磁盘读取；按需分别通过 `policy.enabled` 与 `localRoot` 受控开启。
+ * 同时传入 `localLoader` 与 `allowUnrestrictedLocalFiles` 时，`localLoader` 优先级更高。
  */
 export function createSafeImageResolver(options: SafeImageResolverOptions = {}) {
   const policy: RemoteImagePolicy = {
     enabled: options.policy?.enabled ?? false,
     allowlist: options.policy?.allowlist ?? [],
     allowPrivateIp: options.policy?.allowPrivateIp ?? false,
-    timeoutMs: options.policy?.timeoutMs ?? 8_000
+    timeoutMs: options.policy?.timeoutMs ?? 8_000,
+    ...(options.policy?.allowProxyBenchmarkRange !== undefined
+      ? { allowProxyBenchmarkRange: options.policy.allowProxyBenchmarkRange }
+      : {})
   };
   const dnsLookup = options.dnsLookup ?? lookup;
   const failedImageDataUrl = options.failedImageDataUrl ?? DEFAULT_FAILED_IMAGE_DATA_URL;
@@ -715,15 +834,27 @@ export function createSafeImageResolver(options: SafeImageResolverOptions = {}) 
   const remoteCache = new Map<string, { expiresAt: number; promise: Promise<LoadedImage> }>();
 
   function loadRemoteCached(url: string, signal?: AbortSignal): Promise<LoadedImage> {
-    if (signal) {
-      return remoteLoader(url, policy, signal);
-    }
+    const now = Date.now();
     const cached = remoteCache.get(url);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.promise;
+    if (cached && cached.expiresAt > now) {
+      // LRU 刷新插入顺序，避免热点远程图片被过早淘汰
+      remoteCache.delete(url);
+      remoteCache.set(url, cached);
+      return raceWithAbort(cached.promise, signal);
     }
+    if (cached) {
+      remoteCache.delete(url);
+    }
+    // 底层共享下载不绑定单次请求 signal（仅受 policy.timeoutMs 管控），防止请求 A 断连误杀复用同一条目的请求 B
     const promise = remoteLoader(url, policy, undefined);
-    remoteCache.set(url, { expiresAt: Date.now() + 5 * 60_000, promise });
+    remoteCache.set(url, { expiresAt: now + 5 * 60_000, promise });
+    if (remoteCache.size > 100) {
+      for (const [k, v] of remoteCache) {
+        if (v.expiresAt <= now) {
+          remoteCache.delete(k);
+        }
+      }
+    }
     if (remoteCache.size > 100) {
       const oldest = remoteCache.keys().next().value;
       if (oldest) remoteCache.delete(oldest);
@@ -731,15 +862,23 @@ export function createSafeImageResolver(options: SafeImageResolverOptions = {}) 
     void promise.catch(() => {
       if (remoteCache.get(url)?.promise === promise) remoteCache.delete(url);
     });
-    return promise;
+    return raceWithAbort(promise, signal);
   }
 
   return async function resolveImages(
     markdown: string,
     resources?: unknown,
-    signal?: AbortSignal
+    signalOrOptions?: AbortSignal | ResolveImagesOptions
   ): Promise<ImageResolutionResult> {
-    signal?.throwIfAborted();
+    const callOpts: ResolveImagesOptions = isAbortSignalLike(signalOrOptions)
+      ? { signal: signalOrOptions }
+      : (signalOrOptions ?? {});
+    const signal = callOpts.signal;
+    const effectiveLocalRoot = callOpts.localRoot ?? options.localRoot;
+    const allowUnrestricted = callOpts.allowUnrestrictedLocalFiles === true;
+    const localLoader = callOpts.localLoader;
+
+    throwIfSignalAborted(signal);
     const references = extractMarkdownImageSources(markdown);
     if (references.length > MAXIMUM_IMAGE_COUNT) {
       throw new Error(`图片引用数量不能超过 ${MAXIMUM_IMAGE_COUNT}`);
@@ -750,7 +889,7 @@ export function createSafeImageResolver(options: SafeImageResolverOptions = {}) 
     let resolvedBytes = 0;
 
     for (const source of references) {
-      signal?.throwIfAborted();
+      throwIfSignalAborted(signal);
       try {
         let image: LoadedImage;
         if (source.startsWith("data:")) {
@@ -760,13 +899,44 @@ export function createSafeImageResolver(options: SafeImageResolverOptions = {}) 
             throw new Error(policy.enabled ? "远程图片地址不在允许白名单内" : "服务端已禁用远程图片抓取");
           }
           image = await loadRemoteCached(source, signal);
+        } else if (localLoader) {
+          let uploadedImage: LoadedImage | undefined;
+          try {
+            const normalized = normalizeAssetPath(source);
+            uploadedImage = uploaded.get(normalized);
+          } catch {
+            uploadedImage = undefined;
+          }
+          if (uploadedImage) {
+            image = uploadedImage;
+          } else {
+            image = validateLoadedImage(
+              await localLoader(source, { localRoot: effectiveLocalRoot, signal })
+            );
+            throwIfSignalAborted(signal);
+          }
+        } else if (allowUnrestricted) {
+          let uploadedImage: LoadedImage | undefined;
+          try {
+            const normalized = normalizeAssetPath(source);
+            uploadedImage = uploaded.get(normalized);
+          } catch {
+            uploadedImage = undefined;
+          }
+          if (uploadedImage) {
+            image = uploadedImage;
+          } else {
+            image = await readUnrestrictedLocalImage(source, effectiveLocalRoot);
+            throwIfSignalAborted(signal);
+          }
         } else {
           const normalized = normalizeAssetPath(source);
           const uploadedImage = uploaded.get(normalized);
           if (uploadedImage) {
             image = uploadedImage;
-          } else if (options.localRoot) {
-            image = await readLocalImageSafely(options.localRoot, normalized);
+          } else if (effectiveLocalRoot) {
+            image = await readLocalImageSafely(effectiveLocalRoot, normalized);
+            throwIfSignalAborted(signal);
           } else {
             throw new Error("未上传对应的图片素材且服务端禁止读取本地磁盘路径");
           }

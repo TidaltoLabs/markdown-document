@@ -2,6 +2,12 @@
 
 本文件记录 `@tidaltolabs/markdown-document` 所有用户可感知的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.1] - 2026-12-19
+
+- `createSafeImageResolver` 新增 `ResolveImagesOptions` 按次 `localRoot` / `allowUnrestrictedLocalFiles` / `localLoader` / `signal`（兼容旧 3 参 `AbortSignal` 与最小 polyfill），统一强制体积/魔数/SVG 安全审查与取消后校验；修复 `loadRemoteCached` 传 `signal` 时 100% 穿透缓存并补 LRU 刷新；`RemoteImagePolicy` 新增 `allowProxyBenchmarkRange`（默认 `false`）。
+- `DocumentThemeRegistry` 新增 `bundledRoot`（自动探测 `_shared` 目录）、多 `fontPackRoots`（归一化去重）、`fontPackAppVersion`、`preferredPackIds`、`defaultAssetUrl`/`defaultFontPackUrl`（命中 `cssCache`）、`cacheTtlMs`/`fontPackCacheTtlMs`（含 `epoch` 防 TOCTOU 与并发 `.catch()` 误清）、`allowedAssetExtensions`（小写归一化 + `realpath` 二次校验防同目录符号链接绕过）；新增 `readFontPackAsset`、`getFontPackStatus`、`readThemeFontAssets`（串行累计字节上限、本地主题严禁 `theme-shared:`、引用去重）。
+- 默认 UA 同步更新为 `markdown-document-node/0.8.1`；全 14 仓锁步对齐 `v0.8.1`。
+
 ## [0.8.0] - 2026-12-19
 
 ### 新增
