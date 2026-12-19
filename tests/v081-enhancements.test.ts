@@ -308,5 +308,165 @@ describe("markdown-document/node v0.8.1 增强", () => {
     await expect(registry.readThemeFontAssets("local-evil")).rejects.toThrow(
       DocumentThemeAssetForbiddenError
     );
+
+    // 不存在的字体包返回 404 错误
+    await expect(registry.readFontPackAsset("no-pack", "1.0.0", "regular", "web")).rejects.toThrow(
+      /未找到指定的字体包资源/u
+    );
+  });
+
+  it("DocumentThemeRegistry 覆盖内置共享字体、无 fontPack 路径、TTL 刷新与本地越界符号链接", async () => {
+    const root = await mkdtemp(join(tmpdir(), "md-doc-reg2-"));
+    tempDirs.push(root);
+    const bundledRoot = join(root, "bundled");
+    const sharedRoot = join(bundledRoot, "_shared");
+    const t1 = join(bundledRoot, "t1");
+    const t2 = join(bundledRoot, "t2-dup");
+    const emptyDir = join(bundledRoot, "not-a-theme");
+    const localDir = join(root, "local");
+    await mkdir(sharedRoot, { recursive: true });
+    await mkdir(t1, { recursive: true });
+    await mkdir(t2, { recursive: true });
+    await mkdir(emptyDir, { recursive: true });
+    await mkdir(localDir, { recursive: true });
+
+    const ttfBytes = Buffer.from("\x00\x01\x00\x00sharedttfcontent");
+    await writeFile(join(sharedRoot, "body.ttf"), ttfBytes);
+    await writeFile(join(sharedRoot, "bad.txt"), "not a font", "utf8");
+    const mkManifest = (id: string, faces: unknown[]) =>
+      JSON.stringify({
+        manifestVersion: 1,
+        id,
+        name: id,
+        version: "1.0.0",
+        description: "测试",
+        author: "TidaltoLabs",
+        license: "Apache-2.0",
+        category: "formal",
+        domPreset: "generic",
+        defaultFontSize: "14px",
+        supportedFeatures: ["table"],
+        compatibleProfiles: ["project-report"],
+        entry: "theme.css",
+        bundled: true,
+        docxFonts: { faces }
+      });
+    await writeFile(join(t1, "theme.css"), "body{color:#111}", "utf8");
+    // 故意构造重复 id 以覆盖重复告警分支（保持 faces 一致以供后续内置共享字体读取）
+    const sharedFace = [
+      { family: "BodyFont", source: "theme-shared:body.ttf", weight: 400, style: "normal", license: "OFL-1.1" }
+    ];
+    await writeFile(join(t1, "theme.json"), mkManifest("t1", sharedFace), "utf8");
+    await writeFile(join(t2, "theme.css"), "body{color:#222}", "utf8");
+    await writeFile(join(t2, "theme.json"), mkManifest("t1", sharedFace), "utf8");
+    // 故意构造指向根目录自身的符号链接以覆盖拦截分支
+    await symlink(localDir, join(localDir, "self-loop"));
+
+    const warnings: string[] = [];
+    const extraFace = {
+      family: "CodeFont",
+      source: "theme-shared:body.ttf",
+      weight: 400,
+      style: "normal" as const
+    };
+    const registry = createDocumentThemeRegistry({
+      bundledRoot,
+      localThemesDir: localDir,
+      defaultThemeId: "t1",
+      extraCodeFontFaces: [extraFace, extraFace],
+      onWarning: (msg) => warnings.push(msg),
+      cacheTtlMs: 0,
+      fontPackCacheTtlMs: 0
+    });
+
+    const list = await registry.listThemes();
+    expect(list.map((t) => t.id)).toEqual(["t1"]);
+    expect(warnings.some((w) => w.includes("重复主题 ID"))).toBe(true);
+    expect(warnings.some((w) => w.includes("越界本地主题符号链接"))).toBe(true);
+
+    // 非字体包内置共享字体直接走磁盘读取并保留 license
+    const fonts = await registry.readThemeFontAssets("t1");
+    expect(fonts).toHaveLength(1);
+    expect(fonts[0]?.source).toBe("theme-shared:body.ttf");
+    expect(fonts[0]?.license).toBe("OFL-1.1");
+    await expect(registry.readThemeFontAssets("t1", { maxTotalBytes: 2 })).rejects.toThrow(
+      DocumentThemeAssetForbiddenError
+    );
+
+    // 显式 apiPrefix 非法值与 override URL、以及 TTL 过期刷新
+    const pub = await registry.resolveThemeBundle("t1", { assetMode: "public", apiPrefix: "/api" });
+    expect(pub.summary.id).toBe("t1");
+    const custom = await registry.resolveThemeBundle("t1", {
+      assetUrl: (tid, p) => `x://${tid}/${p}`,
+      fontPackUrl: () => "x://fp"
+    });
+    expect(custom.css).toContain("color:#222");
+
+    // 非字体 MIME 与缺失共享文件分支
+    await writeFile(
+      join(t2, "theme.json"),
+      mkManifest("t1", [{ family: "Bad", source: "theme-shared:bad.txt", weight: 400, style: "normal" }]),
+      "utf8"
+    );
+    registry.invalidateCaches();
+    await expect(registry.readThemeFontAssets("t1")).rejects.toThrow(/无效或缺失/u);
+
+    await writeFile(
+      join(t2, "theme.json"),
+      mkManifest("t1", [{ family: "Miss", source: "theme-shared:missing.ttf", weight: 400, style: "normal" }]),
+      "utf8"
+    );
+    registry.invalidateCaches();
+    await expect(registry.readThemeFontAssets("t1")).rejects.toThrow(/无效或缺失/u);
+  });
+
+  it("createSafeImageResolver 覆盖并发取消隔离、uploaded 优先级与最小 AbortSignal polyfill", async () => {
+    let resolveRemote!: (img: { content: Buffer; contentType: string }) => void;
+    const remoteLoader = vi.fn(
+      () =>
+        new Promise<{ content: Buffer; contentType: string }>((r) => {
+          resolveRemote = r;
+        })
+    );
+    const resolver = createSafeImageResolver({
+      policy: { enabled: true, allowlist: ["https://cdn.example.com/"] },
+      remoteLoader
+    });
+    const fakeAborted = {
+      aborted: true,
+      reason: new Error("aborted-polyfill"),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined
+    } as unknown as AbortSignal;
+    await expect(resolver("![x](https://cdn.example.com/slow.png)", undefined, fakeAborted)).rejects.toThrow(
+      "aborted-polyfill"
+    );
+
+    const ctrlA = new AbortController();
+    const pA = resolver("![x](https://cdn.example.com/slow.png)", undefined, ctrlA.signal);
+    const pB = resolver("![x](https://cdn.example.com/slow.png)", undefined, new AbortController().signal);
+    ctrlA.abort(new Error("cancel-A"));
+    await expect(pA).rejects.toThrow("cancel-A");
+    resolveRemote({ content: TINY_PNG, contentType: "image/png" });
+    const resB = await pB;
+    expect(resB.warnings).toEqual([]);
+    expect(resB.sources.get("https://cdn.example.com/slow.png")).toMatch(/^data:image\/png;base64,/u);
+
+    // localLoader 与 allowUnrestricted 下优先命中 uploaded 资源
+    const loader = vi.fn(async () => ({ content: new Uint8Array(TINY_PNG), contentType: "image/png" }));
+    const resU = await resolver(
+      "![up](a.png)\n![dyn](b.png)",
+      [{ path: "a.png", data: TINY_PNG.toString("base64") }],
+      { localLoader: loader }
+    );
+    expect(resU.warnings).toEqual([]);
+    expect(loader).toHaveBeenCalledTimes(1);
+    const resUnrest = await resolver(
+      "![up](a.png)\n![bad](rel.png)",
+      [{ path: "a.png", data: TINY_PNG.toString("base64") }],
+      { allowUnrestrictedLocalFiles: true }
+    );
+    expect(resUnrest.sources.get("a.png")).toMatch(/^data:image\/png;base64,/u);
+    expect(resUnrest.warnings[0]).toContain("localRoot");
   });
 });
