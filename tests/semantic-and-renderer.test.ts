@@ -212,8 +212,8 @@ type: invalid_unknown
     );
     expect(rendered.bodyHtml).toContain("hljs-keyword");
     expect(rendered.bodyHtml).toContain("md-alert-warning");
-    expect(rendered.bodyHtml).toContain("<td>第一行<br />第二行</td>");
-    expect(rendered.bodyHtml).toContain("&lt;br&gt;");
+    expect(rendered.bodyHtml).toContain("<td>第一行<br>第二行</td>");
+    expect(rendered.bodyHtml).toContain("段落里的 &lt;br&gt; 不应变成 HTML 换行。");
     expect(rendered.bodyHtml).toContain("data-mermaid-pending");
     expect(rendered.bodyHtml).toContain("data-echarts-pending");
     expect(rendered.warnings.length).toBeGreaterThan(0);
@@ -223,9 +223,15 @@ type: invalid_unknown
       breaks: true,
       enableBlockStyler: true
     });
-    expect(styled.bodyHtml).toContain("<br />");
+    expect(styled.bodyHtml).toContain("<br>");
     expect(styled.bodyHtml).toContain('data-callout="note"');
     expect(styled.bodyHtml).toContain("md-bs-callout-title");
+
+    // 显式关闭原生 HTML 时保持纯文本转义行为（兼容旧版策略）
+    const plain = renderMarkdown("段落里的 <br> 不应变成 HTML 换行。", {
+      htmlPolicy: { rawHtml: "off", fencedHtml: "code" }
+    });
+    expect(plain.bodyHtml).toContain("&lt;br&gt;");
   });
 
   it("规避 gray-matter 缓存污染并在非法 YAML / 非法 document 时抛出规范错误", () => {

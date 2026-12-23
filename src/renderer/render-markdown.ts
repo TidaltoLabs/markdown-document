@@ -20,6 +20,20 @@ import {
   markdownItECharts,
   type MarkdownItEChartsErrorContext
 } from "@tidaltolabs/markdown-echarts";
+import {
+  DEFAULT_HTML_RENDER_POLICY,
+  STRICT_PLAIN_HTML_POLICY,
+  extractHtmlImageSourcesFromMarkdown,
+  markdownItHtml,
+  normalizeHtmlRenderPolicy,
+  preprocessMixedHtmlMarkdown,
+  sanitizeHtmlFragment,
+  stripHtmlToPlainText,
+  type HtmlDetailsMode,
+  type HtmlDiagnostic,
+  type HtmlSanitizeExtension,
+  type PartialHtmlRenderPolicy
+} from "@tidaltolabs/markdown-html";
 import { markdownItPaging } from "@tidaltolabs/paging-engine/markdown";
 import { markdownItMermaid } from "@tidaltolabs/paging-engine/mermaid";
 import matter from "gray-matter";
@@ -65,7 +79,39 @@ export interface RenderMarkdownOptions {
   enableBlockStyler?: boolean | undefined;
   /** 当无 document 画像结构化封面时，是否允许使用基础元信息自动生成通用封面 */
   includeFallbackCover?: boolean | undefined;
+  /** HTML 渲染与安全清洗策略局部覆写（默认启用安全 HTML 与显式渲染围栏） */
+  htmlPolicy?: PartialHtmlRenderPolicy | undefined;
+  /** `<details>` 折叠块渲染模式快捷开关（预览默认 `"native"`，PDF/打印推荐 `"expand-all"`） */
+  detailsMode?: HtmlDetailsMode | undefined;
 }
+
+/**
+ * 面向 `@tidaltolabs/markdown-document` 全插件生态的安全 HTML 白名单扩展。
+ * 保留 KaTeX、Mermaid、ECharts、Tasklist、Footnote、GitHub Alerts、Paging、
+ * Block Styler 与 DOCX 快照标记所需的安全属性，同时严禁脚本与事件属性。
+ */
+export const DOCUMENT_HTML_SANITIZE_EXTENSION: HtmlSanitizeExtension = {
+  extraAllowedTags: [...BLOCK_STYLER_SANITIZE_ALLOWLIST.allowedTags],
+  extraAllowedAttributes: {
+    "*": [
+      ...(BLOCK_STYLER_SANITIZE_ALLOWLIST.allowedAttributes["*"] ?? []),
+      "data-paging-heading-id",
+      "data-paging-block"
+    ],
+    button: [...(BLOCK_STYLER_SANITIZE_ALLOWLIST.allowedAttributes["button"] ?? [])],
+    div: [
+      "data-mermaid-pending",
+      "data-callout",
+      "data-md-html-scope",
+      "data-md-docx-html-snapshot",
+      "data-md-docx-html-alt"
+    ],
+    figure: ["data-echarts-pending", "data-echarts-protocol"],
+    img: ["data-md-inline-media"]
+  },
+  // KaTeX 分数线与上下标精确定位所需 CSS 偏移属性
+  extraAllowedStyles: ["top", "bottom", "left"]
+};
 
 export interface ParsedDocumentFrontMatter {
   markdownBody: string;
@@ -81,8 +127,12 @@ export interface RenderedMarkdown
 }
 
 interface MarkdownRenderEnvironment {
-  warnings?: string[];
-  imageSourceMap?: ReadonlyMap<string, string>;
+  warnings?: string[] | undefined;
+  imageSourceMap?: ReadonlyMap<string, string> | undefined;
+  htmlPolicy?: PartialHtmlRenderPolicy | undefined;
+  htmlExtension?: HtmlSanitizeExtension | undefined;
+  htmlDiagnostics?: HtmlDiagnostic[] | undefined;
+  __mdHtmlBlockSeq?: number | undefined;
 }
 
 function escapeRawHtml(value: string): string {
@@ -128,9 +178,10 @@ const markdownAlertTitles = new Map([
 function createMarkdownInstance(options: {
   breaks: boolean;
   enableBlockStyler: boolean;
+  rawHtml: "off" | "safe";
 }): MarkdownIt {
   const mdOptions: MarkdownItOptions = {
-    html: false,
+    html: options.rawHtml === "safe",
     breaks: options.breaks,
     linkify: true,
     typographer: false,
@@ -324,20 +375,33 @@ function createMarkdownInstance(options: {
       environment?.warnings?.push(`ECharts 图表配置无效：${error.message}`);
     }
   });
+  // 最后挂载 markdownItHtml 作为围栏接力规则，普通 ```html 透传高亮，显式围栏接管渲染
+  md.use(markdownItHtml, {
+    policy: options.rawHtml === "off" ? STRICT_PLAIN_HTML_POLICY : DEFAULT_HTML_RENDER_POLICY,
+    extension: DOCUMENT_HTML_SANITIZE_EXTENSION
+  });
 
   return md;
 }
 
-const defaultMarkdown = createMarkdownInstance({ breaks: false, enableBlockStyler: false });
+const defaultMarkdown = createMarkdownInstance({
+  breaks: false,
+  enableBlockStyler: false,
+  rawHtml: "safe"
+});
 const instanceCache = new Map<string, MarkdownIt>([
-  ["0:0", defaultMarkdown]
+  ["0:0:safe", defaultMarkdown]
 ]);
 
-function getMarkdownInstance(breaks: boolean, enableBlockStyler: boolean): MarkdownIt {
-  const key = `${breaks ? "1" : "0"}:${enableBlockStyler ? "1" : "0"}`;
+function getMarkdownInstance(
+  breaks: boolean,
+  enableBlockStyler: boolean,
+  rawHtml: "off" | "safe"
+): MarkdownIt {
+  const key = `${breaks ? "1" : "0"}:${enableBlockStyler ? "1" : "0"}:${rawHtml}`;
   let instance = instanceCache.get(key);
   if (!instance) {
-    instance = createMarkdownInstance({ breaks, enableBlockStyler });
+    instance = createMarkdownInstance({ breaks, enableBlockStyler, rawHtml });
     instanceCache.set(key, instance);
   }
   return instance;
@@ -488,17 +552,52 @@ export function renderMarkdown(
   options: RenderMarkdownOptions = {}
 ): RenderedMarkdown {
   const warnings = [...(options.warnings ?? [])];
+  const htmlDiagnostics: HtmlDiagnostic[] = [];
   const parsed = parseFrontMatter(source);
-  const environment: MarkdownRenderEnvironment = {
-    warnings,
-    ...(options.imageSourceMap ? { imageSourceMap: options.imageSourceMap } : {})
-  };
+  const policy = normalizeHtmlRenderPolicy({
+    ...options.htmlPolicy,
+    detailsMode: options.detailsMode ?? options.htmlPolicy?.detailsMode ?? "native"
+  });
   const md = getMarkdownInstance(
     Boolean(options.breaks),
-    Boolean(options.enableBlockStyler)
+    Boolean(options.enableBlockStyler),
+    policy.rawHtml
   );
-  const rendered = md.render(parsed.content, environment);
-  const bodyHtml = sanitizeRenderedHtml(rendered);
+  const environment: MarkdownRenderEnvironment = {
+    warnings,
+    ...(options.imageSourceMap ? { imageSourceMap: options.imageSourceMap } : {}),
+    htmlPolicy: policy,
+    htmlExtension: DOCUMENT_HTML_SANITIZE_EXTENSION,
+    htmlDiagnostics,
+    __mdHtmlBlockSeq: 0
+  };
+
+  let bodyHtml: string;
+  if (policy.rawHtml === "off" && policy.fencedHtml === "code") {
+    const rendered = md.render(parsed.content, environment);
+    bodyHtml = sanitizeRenderedHtml(rendered);
+  } else {
+    const preprocessed = preprocessMixedHtmlMarkdown(parsed.content, policy);
+    const rendered = md.render(preprocessed, environment);
+    const sanitized = sanitizeHtmlFragment(rendered, {
+      policy,
+      extension: DOCUMENT_HTML_SANITIZE_EXTENSION,
+      imageSourceMap: options.imageSourceMap,
+      diagnostics: htmlDiagnostics,
+      renderInlineMarkdown:
+        policy.allowMarkdownInHtml && policy.rawHtml === "safe"
+          ? (text) =>
+              // 传入纯净隔离的 inlineEnv，避免 @mdit/plugin-footnote 等 core rule 重复输出主文档脚注区
+              md.renderInline(text, {
+                htmlPolicy: policy,
+                htmlExtension: DOCUMENT_HTML_SANITIZE_EXTENSION,
+                imageSourceMap: options.imageSourceMap
+              })
+          : undefined
+    });
+    bodyHtml = sanitized.html;
+  }
+
   const firstBodyHeading = extractFirstHeading(parsed.content);
   const metadata = normalizeMetadata(
     parsed.data,
@@ -520,7 +619,7 @@ export function renderMarkdown(
     : "";
   const prefixHtml = structure?.prefixHtml ?? fallbackCoverHtml;
   const suffixHtml = structure?.suffixHtml ?? "";
-  const articleHtml = `<article id="write" class="markdown-body" lang="${escapeAttribute(metadata.language)}"${profileAttribute}>${prefixHtml}${bodyHtml}${suffixHtml}</article>`;
+  const articleHtml = `<article id="write" data-md-html-root="true" class="markdown-body" lang="${escapeAttribute(metadata.language)}"${profileAttribute}>${prefixHtml}${bodyHtml}${suffixHtml}</article>`;
   const frontMatterTheme = readString(parsed.data.theme) || undefined;
 
   return {
@@ -532,6 +631,7 @@ export function renderMarkdown(
     semanticDocument,
     features: detectFeatures(bodyHtml),
     warnings,
+    htmlDiagnostics,
     ...(frontMatterTheme ? { frontMatterTheme } : {})
   };
 }
@@ -550,11 +650,21 @@ function collectImageSources(tokens: readonly Token[], sources: Set<string>) {
   }
 }
 
-/** 从 Markdown 正文中抽取全部图片引用来源 */
-export function extractMarkdownImageSources(source: string): string[] {
+/** 从 Markdown 正文与安全内嵌 HTML 中抽取全部图片引用来源 */
+export function extractMarkdownImageSources(
+  source: string,
+  options?: { colorScheme?: "light" | "dark" | undefined; fencedHtml?: "code" | "explicit" | "render-all" | undefined }
+): string[] {
   const parsed = parseFrontMatter(source);
   const sources = new Set<string>();
-  collectImageSources(defaultMarkdown.parse(parsed.content, {}), sources);
+  const plainMd = getMarkdownInstance(false, false, "off");
+  collectImageSources(plainMd.parse(parsed.content, {}), sources);
+  for (const htmlSrc of extractHtmlImageSourcesFromMarkdown(parsed.content, {
+    colorScheme: options?.colorScheme ?? "light",
+    fencedHtml: options?.fencedHtml ?? "explicit"
+  })) {
+    sources.add(htmlSrc);
+  }
   return [...sources];
 }
 
@@ -646,7 +756,8 @@ function readStringList(value: unknown): string[] {
 
 function extractFirstHeading(source: string): string {
   const heading = source.match(/^#\s+(.+?)\s*#*\s*$/mu);
-  return heading?.[1]?.trim() ?? "";
+  const raw = heading?.[1]?.trim() ?? "";
+  return raw ? stripHtmlToPlainText(raw) : "";
 }
 
 function hasElementWithClass(html: string, tokens: readonly string[]): boolean {

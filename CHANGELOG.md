@@ -2,6 +2,18 @@
 
 本文件记录 `@tidaltolabs/markdown-document` 所有用户可感知的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.9.0] - 2026-12-23
+
+### 新增
+- 深度接入 `@tidaltolabs/markdown-html@0.9.0`：`renderMarkdown` 默认切换为 `rawHtml: "safe"`，支持 `htmlPolicy` 与 `detailsMode` 选项，并输出可选 `htmlDiagnostics` 诊断信息。
+- `MarkdownIt` 实例缓存按 `rawHtml` 模式分桶隔离，并发混合策略渲染互不串扰；内联 HTML 二次解析使用独立 `inlineEnv`，避免重复触发 `@mdit/plugin-footnote` 脚注。
+- 导出 `DOCUMENT_HTML_SANITIZE_EXTENSION` 并在 `SHARED_HTML_BASE_CSS` 中同步引入徽章高度约束与 `.katex svg { height: inherit; }` 兼容规则。
+- `extractFirstHeading` 改用 `stripHtmlToPlainText` 清洗标题文本；`extractMarkdownImageSources` 合并 `extractHtmlImageSourcesFromMarkdown`，完整覆盖缩进 HTML `<table>`、`<picture>` 与 `<details>` 内嵌图片。
+- 新增 `tests/html-integration.test.ts` 与 `tests/deep-html-gate.test.ts`（含全插件共存、15+ XSS/CSS 混淆红队用例、图片/SSRF 防护、GitHub README 离线预览与 40 路并发隔离门禁）。
+
+### 变更
+- 锁步对齐全部 L0/L1 `@tidaltolabs/*@0.9.0` 依赖（含新增 `@tidaltolabs/markdown-html@0.9.0`）。
+
 ## [0.8.2] - 2026-12-19
 
 ### 修复

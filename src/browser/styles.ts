@@ -14,6 +14,51 @@ export function enablePrintMediaForPreview(css: string): string {
   );
 }
 
+/**
+ * 内嵌 HTML 归一化、徽章行、Scoped Block 与打印降级基底样式（与 `@tidaltolabs/markdown-html/styles.css` 同源）。
+ * 规则零 `!important`，并内置 KaTeX SVG 防塌陷修正。
+ */
+export const SHARED_HTML_BASE_CSS = `
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [data-align="left"] { text-align: left; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [data-align="center"] { text-align: center; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [data-align="right"] { text-align: right; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [data-align="justify"] { text-align: justify; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [align="center"] { text-align: center; text-indent: 0; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [align="left"] { text-align: left; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [align="right"] { text-align: right; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [align="justify"] { text-align: justify; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) div[align="center"] > :is(h1, h2, h3, h4, h5, h6, p) { text-align: center; text-indent: 0; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) div[align="center"] > img,
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) p[align="center"] > img { margin-inline: auto; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [valign="top"] { vertical-align: top; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [valign="middle"] { vertical-align: middle; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [valign="bottom"] { vertical-align: bottom; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 10px; break-inside: avoid; page-break-inside: avoid; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-badge-row[align="center"],
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [align="center"] .md-html-badge-row { justify-content: center; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-badge-row a { display: inline-flex; align-items: center; text-decoration: none; border-bottom: none; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) img[data-md-inline-media="badge"],
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-badge-row img { display: inline-block; width: auto; max-width: 100%; height: auto; max-height: 36px; margin: 0; vertical-align: middle; border: 0; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-block { box-sizing: border-box; max-width: 100%; margin-block: 1em; overflow-x: auto; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-block :is(strong, b, em, i, p, h1, h2, h3, h4, h5, h6, small, sub, sup) { color: inherit; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-block img { max-width: 100%; height: auto; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) [align="center"] > p > a { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) details { margin-block: 0.9em; padding: 0.65em 0.95em; border: 1px solid rgba(100, 116, 139, 0.28); border-radius: 6px; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) details > summary { cursor: pointer; font-weight: 600; line-height: 1.5; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) details[open] > summary { margin-bottom: 0.65em; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) a:not([href]) { color: inherit; text-decoration: none; border-bottom: none; cursor: text; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) kbd { display: inline-block; padding: 0.1em 0.42em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; line-height: 1.3; color: #24292f; background-color: #f6f8fa; border: 1px solid rgba(175, 184, 193, 0.45); border-bottom-width: 2px; border-radius: 4px; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) mark { padding: 0.05em 0.25em; color: inherit; background-color: rgba(254, 240, 138, 0.65); border-radius: 3px; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-media-fallback { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-block: 1em; padding: 12px; border: 1px dashed rgba(100, 116, 139, 0.45); border-radius: 6px; background-color: rgba(241, 245, 249, 0.55); text-align: center; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-media-fallback__poster { max-width: 100%; max-height: 360px; border-radius: 4px; }
+:is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-media-fallback > figcaption { font-size: 0.875em; color: #475569; }
+@media print {
+  :is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-block,
+  :is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-media-fallback { overflow: visible; break-inside: avoid-page; }
+  :is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) details { break-inside: auto; }
+}
+`.trim();
+
 export const documentBaseCss = `
 :root {
   color-scheme: light;
@@ -41,6 +86,7 @@ svg {
 
 .katex svg {
   max-width: none;
+  height: inherit;
 }
 
 #write pre.md-fences,
@@ -132,6 +178,8 @@ svg {
   break-inside: avoid;
   page-break-inside: avoid;
 }
+
+${SHARED_HTML_BASE_CSS}
 `;
 
 export const documentInteractionCss = `
