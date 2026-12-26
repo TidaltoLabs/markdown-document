@@ -2,6 +2,14 @@
 
 本文件记录 `@tidaltolabs/markdown-document` 所有用户可感知的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.9.1] - 2026-12-26
+
+### 新增与修复
+- 升级并锁步对齐全部 `@tidaltolabs/*` 依赖至 `0.9.1`（重点接入 `@tidaltolabs/markdown-html@0.9.1` 的 CJK 强调修复与脱敏诊断汇总）。
+- `RenderedMarkdownDocument` 新增可选字段 `htmlDiagnosticsSummary?: HtmlDiagnosticSummary`，并在 `./renderer` 与主入口再导出 `cjkEmphasisPlugin`、`markdownItCjkEmphasis`、`summarizeHtmlDiagnostics` 与 `HtmlDiagnosticSummary`。
+- 同步 `SHARED_HTML_BASE_CSS` 与 `markdownPagedBaseStyles`（使 `preview-html` 与 `pdf` 双目标均生效 `.md-html-block` 防跨页与 `details > summary` 防孤立规则），并将 `details > summary` 的 `break-after` 拆写为 4 条独立选择器规避 `pagedjs@0.4.3` 的 `split(",")` 解析崩溃。
+- 扩充 `tests/html-integration.test.ts` 覆盖 `rawHtml: "safe" | "off"` CJK 强调正负例、KaTeX 共存、嵌套 `<details>` 展开与脱敏诊断金丝雀断言（9 文件 / 64 测试全绿）。
+
 ## [0.9.0] - 2026-12-23
 
 ### 新增

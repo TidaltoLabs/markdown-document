@@ -23,17 +23,28 @@ import {
 import {
   DEFAULT_HTML_RENDER_POLICY,
   STRICT_PLAIN_HTML_POLICY,
+  cjkEmphasisPlugin,
   extractHtmlImageSourcesFromMarkdown,
+  markdownItCjkEmphasis,
   markdownItHtml,
   normalizeHtmlRenderPolicy,
   preprocessMixedHtmlMarkdown,
   sanitizeHtmlFragment,
   stripHtmlToPlainText,
+  summarizeHtmlDiagnostics,
   type HtmlDetailsMode,
   type HtmlDiagnostic,
+  type HtmlDiagnosticSummary,
   type HtmlSanitizeExtension,
   type PartialHtmlRenderPolicy
 } from "@tidaltolabs/markdown-html";
+
+export {
+  cjkEmphasisPlugin,
+  markdownItCjkEmphasis,
+  summarizeHtmlDiagnostics,
+  type HtmlDiagnosticSummary
+};
 import { markdownItPaging } from "@tidaltolabs/paging-engine/markdown";
 import { markdownItMermaid } from "@tidaltolabs/paging-engine/mermaid";
 import matter from "gray-matter";
@@ -632,6 +643,7 @@ export function renderMarkdown(
     features: detectFeatures(bodyHtml),
     warnings,
     htmlDiagnostics,
+    htmlDiagnosticsSummary: summarizeHtmlDiagnostics(htmlDiagnostics),
     ...(frontMatterTheme ? { frontMatterTheme } : {})
   };
 }

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { SHARED_HTML_BASE_CSS, documentBaseCss } from "../src/browser/styles.js";
+import { markdownPagedBaseStyles } from "../src/browser/shared-runtime.js";
 import {
+  cjkEmphasisPlugin,
   extractMarkdownImageSources,
-  renderMarkdown
+  markdownItCjkEmphasis,
+  renderMarkdown,
+  summarizeHtmlDiagnostics
 } from "../src/renderer/index.js";
 
 describe("markdown-document 融合 @tidaltolabs/markdown-html", () => {
@@ -92,7 +96,76 @@ describe("markdown-document 融合 @tidaltolabs/markdown-html", () => {
     expect(expanded.bodyHtml).toContain('<details open="">');
 
     expect(SHARED_HTML_BASE_CSS).toContain(".md-html-badge-row");
+    expect(SHARED_HTML_BASE_CSS).not.toContain("avoid-page");
+    expect(SHARED_HTML_BASE_CSS).toContain("details > summary");
     expect(documentBaseCss).toContain(".md-html-badge-row");
     expect(documentBaseCss).toContain("height: inherit;");
+    expect(markdownPagedBaseStyles).toContain("#write .md-html-block");
+    expect(markdownPagedBaseStyles).toContain("break-inside: avoid; page-break-inside: avoid;");
+    expect(markdownPagedBaseStyles).toContain("#write details > summary");
+    expect(markdownItCjkEmphasis).toBe(cjkEmphasisPlugin);
+    expect(typeof summarizeHtmlDiagnostics).toBe("function");
+  });
+
+  it("双模式（safe/off）CJK 强调修复、数学公式共存、嵌套 details 展开与脱敏诊断汇总", () => {
+    const sample = [
+      "**建议关注优先级：**① 重点人群",
+      "",
+      "**提示：**1. 建议复查",
+      "",
+      "**结论（2025年）：**超重率下降",
+      "",
+      "*备注：*①",
+      "",
+      "公式 $x = **a：**1 + y$ 与 `**标题：**①`。",
+      "",
+      "```md",
+      "**标题：**①",
+      "```"
+    ].join("\n");
+
+    for (const rawHtml of ["safe", "off"] as const) {
+      const rendered = renderMarkdown(sample, { htmlPolicy: { rawHtml } });
+      expect(rendered.bodyHtml).toContain("<strong>建议关注优先级：</strong>① 重点人群");
+      expect(rendered.bodyHtml).toContain("<strong>提示：</strong>1. 建议复查");
+      expect(rendered.bodyHtml).toContain("<strong>结论（2025年）：</strong>超重率下降");
+      expect(rendered.bodyHtml).toContain("<em>备注：</em>①");
+      expect(rendered.bodyHtml).toContain("<code>**标题：**①</code>");
+      expect(rendered.bodyHtml).toContain("katex");
+      expect(rendered.bodyHtml).not.toContain("<strong>标题：</strong>");
+      expect(rendered.bodyHtml).not.toContain("\u200b");
+    }
+
+    const canary = "CANARY_DOC_SECRET_7788";
+    const cardMd = [
+      "```html preview",
+      "<style>",
+      ".grid { display: grid; grid-template-columns: repeat(2, 1fr); }",
+      ".card { border-radius: 8px; background-image: linear-gradient(135deg, #1f5463, #2c7a7b); break-inside: avoid; page-break-inside: avoid; }",
+      `.bad { position: fixed; z-index: 99999; --${canary}: 1; background: url(https://${canary}.invalid/x.png); }`,
+      "</style>",
+      `<div class="grid"><div class="card" on${canary}="1">子卡片</div></div>`,
+      "```",
+      "",
+      `<script>window.x="${canary}";</script>`,
+      `<a href="javascript:${canary}">坏链</a>`,
+      "",
+      "<details><summary>外层</summary><details><summary>内层</summary><p>内容</p></details></details>"
+    ].join("\n");
+
+    const cardRes = renderMarkdown(cardMd, { detailsMode: "expand-all" });
+    expect(cardRes.bodyHtml).toContain("grid-template-columns:");
+    expect(cardRes.bodyHtml).toContain("border-radius: 8px");
+    expect(cardRes.bodyHtml).toContain("linear-gradient(");
+    expect(cardRes.bodyHtml).toContain("break-inside: avoid");
+    expect(cardRes.bodyHtml).toContain("page-break-inside: avoid");
+    expect(cardRes.bodyHtml.match(/<details open="">/gu) ?? []).toHaveLength(2);
+    expect(cardRes.bodyHtml).not.toContain(canary);
+    expect(JSON.stringify(cardRes.htmlDiagnostics)).not.toContain(canary);
+    expect(cardRes.htmlDiagnosticsSummary).toBeDefined();
+    expect(cardRes.htmlDiagnosticsSummary!.categories.blockedTags).toBeGreaterThanOrEqual(1);
+    expect(cardRes.htmlDiagnosticsSummary!.categories.blockedEventAttrs).toBeGreaterThanOrEqual(1);
+    expect(cardRes.htmlDiagnosticsSummary!.categories.blockedUrls).toBeGreaterThanOrEqual(1);
+    expect(cardRes.htmlDiagnosticsSummary!.categories.blockedCss).toBeGreaterThanOrEqual(3);
   });
 });

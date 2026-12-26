@@ -1,7 +1,10 @@
 /**
  * 文档渲染产物与分页传输契约类型。
  */
-import type { HtmlDiagnostic } from "@tidaltolabs/markdown-html";
+import type {
+  HtmlDiagnostic,
+  HtmlDiagnosticSummary
+} from "@tidaltolabs/markdown-html";
 import type { ContentBlockDiagnostic } from "@tidaltolabs/paging-engine";
 import type { ExportConfig } from "./export-config.js";
 import type { DocumentProfile } from "./document-profile.js";
@@ -31,6 +34,8 @@ export interface RenderedMarkdownDocument {
   warnings: string[];
   /** HTML/CSS 安全清洗与规整过程产出的诊断项（启用安全 HTML 管线时返回） */
   htmlDiagnostics?: HtmlDiagnostic[] | undefined;
+  /** HTML/CSS 安全清洗诊断脱敏汇总计数（不含任何敏感原文） */
+  htmlDiagnosticsSummary?: HtmlDiagnosticSummary | undefined;
 }
 
 export interface PagedRuntimeOptions {

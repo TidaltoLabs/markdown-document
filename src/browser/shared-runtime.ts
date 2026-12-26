@@ -39,6 +39,9 @@ export interface PagedRuntimeResult extends PagedDocumentRenderResult {
 export const markdownPagedBaseStyles =
   `${markdownPagingCss.replaceAll("[data-paging-document]", "#write")}\n` +
   "#write .katex-display, #write .md-document-image-block, #write .md-bs-callout { break-inside: avoid; page-break-inside: avoid; }\n" +
+  "#write .md-html-block, #write .md-html-media-fallback { overflow: visible; break-inside: avoid; page-break-inside: avoid; }\n" +
+  "#write details { break-inside: auto; page-break-inside: auto; }\n" +
+  "#write details > summary { break-after: avoid; page-break-after: avoid; }\n" +
   "#write [data-semantic-region=\"cover\"] .doc-cover-title { break-after: auto !important; page-break-after: auto !important; }";
 
 /** 将内容块诊断列表映射为按扩展 ID 归类的中文错误消息 */

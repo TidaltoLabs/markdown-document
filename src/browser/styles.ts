@@ -54,8 +54,9 @@ export const SHARED_HTML_BASE_CSS = `
 :is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-media-fallback > figcaption { font-size: 0.875em; color: #475569; }
 @media print {
   :is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-block,
-  :is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-media-fallback { overflow: visible; break-inside: avoid-page; }
-  :is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) details { break-inside: auto; }
+  :is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) .md-html-media-fallback { overflow: visible; break-inside: avoid; page-break-inside: avoid; }
+  :is(#write, [data-md-html-root], [data-paging-document], [data-id="write"]) details { break-inside: auto; page-break-inside: auto; }
+  #write details > summary, [data-md-html-root] details > summary, [data-paging-document] details > summary, [data-id="write"] details > summary { break-after: avoid; page-break-after: avoid; }
 }
 `.trim();
 
