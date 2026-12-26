@@ -28,8 +28,7 @@ import {
   markdownItCjkEmphasis,
   markdownItHtml,
   normalizeHtmlRenderPolicy,
-  preprocessMixedHtmlMarkdown,
-  sanitizeHtmlFragment,
+  renderMarkdownWithHtml,
   stripHtmlToPlainText,
   summarizeHtmlDiagnostics,
   type HtmlDetailsMode,
@@ -588,25 +587,17 @@ export function renderMarkdown(
     const rendered = md.render(parsed.content, environment);
     bodyHtml = sanitizeRenderedHtml(rendered);
   } else {
-    const preprocessed = preprocessMixedHtmlMarkdown(parsed.content, policy);
-    const rendered = md.render(preprocessed, environment);
-    const sanitized = sanitizeHtmlFragment(rendered, {
-      policy,
-      extension: DOCUMENT_HTML_SANITIZE_EXTENSION,
-      imageSourceMap: options.imageSourceMap,
-      diagnostics: htmlDiagnostics,
-      renderInlineMarkdown:
-        policy.allowMarkdownInHtml && policy.rawHtml === "safe"
-          ? (text) =>
-              // 传入纯净隔离的 inlineEnv，避免 @mdit/plugin-footnote 等 core rule 重复输出主文档脚注区
-              md.renderInline(text, {
-                htmlPolicy: policy,
-                htmlExtension: DOCUMENT_HTML_SANITIZE_EXTENSION,
-                imageSourceMap: options.imageSourceMap
-              })
-          : undefined
-    });
-    bodyHtml = sanitized.html;
+    const renderedWithHtml = renderMarkdownWithHtml(
+      parsed.content,
+      md,
+      {
+        policy,
+        extension: DOCUMENT_HTML_SANITIZE_EXTENSION,
+        imageSourceMap: options.imageSourceMap
+      },
+      environment as Record<string, unknown>
+    );
+    bodyHtml = renderedWithHtml.html;
   }
 
   const firstBodyHeading = extractFirstHeading(parsed.content);

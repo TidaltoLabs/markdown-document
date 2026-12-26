@@ -168,4 +168,25 @@ describe("markdown-document 融合 @tidaltolabs/markdown-html", () => {
     expect(cardRes.htmlDiagnosticsSummary!.categories.blockedUrls).toBeGreaterThanOrEqual(1);
     expect(cardRes.htmlDiagnosticsSummary!.categories.blockedCss).toBeGreaterThanOrEqual(3);
   });
+
+  it("防止反转义星号二次加粗，同时保留原生 HTML <summary> 内行内 Markdown 补全", () => {
+    const escaped = renderMarkdown(String.raw`\*\*提示：\*\*1. 转义`, { breaks: true });
+    expect(escaped.bodyHtml).toContain("**提示：**1. 转义");
+    expect(escaped.bodyHtml).not.toContain("<strong>");
+
+    const mixed = renderMarkdown(
+      [
+        "<details>",
+        "<summary>点击展开 **详情**</summary>",
+        "",
+        String.raw`\*\*转义：\*\*1`,
+        "",
+        "</details>"
+      ].join("\n"),
+      { breaks: true }
+    );
+    expect(mixed.bodyHtml).toContain("<summary>点击展开 <strong>详情</strong></summary>");
+    expect(mixed.bodyHtml).toContain("<p>**转义：**1</p>");
+    expect(mixed.bodyHtml).not.toContain("<strong>转义：</strong>");
+  });
 });

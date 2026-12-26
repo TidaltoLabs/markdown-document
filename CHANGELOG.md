@@ -2,6 +2,12 @@
 
 本文件记录 `@tidaltolabs/markdown-document` 所有用户可感知的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.9.2] - 2026-12-26
+
+### 修复
+- 渲染管线统一复用 `@tidaltolabs/markdown-html@0.9.2` 的 `renderMarkdownWithHtml`，消除重复的 `preprocessMixedHtmlMarkdown` + `sanitizeHtmlFragment` 二次渲染路径，彻底修复反转义星号/斜体/链接及 `breaks: true` 多行 `$$` 公式被二次加粗或产生重复 `<br><br>` 的问题。
+- 锁步对齐全部 `@tidaltolabs/*` 依赖至 `0.9.2`，补齐反转义与 `<details><summary>` 混合回归单测（9 文件 / 65 条全绿）。
+
 ## [0.9.1] - 2026-12-26
 
 ### 新增与修复
